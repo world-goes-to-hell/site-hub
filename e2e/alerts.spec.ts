@@ -93,6 +93,19 @@ test('정한 시간이 지나면 사라지고, 읽은 방의 알림은 바로 �
   await expect.poll(() => isVisible('toast.html'), { timeout: 8000 }).toBe(false)
 })
 
+test('알림을 누른 뒤에 온 다음 알림도 시간이 지나면 사라지고, 누를 수 있다', async () => {
+  await start({ seconds: 4 })
+  await notify({})
+  await (await toast()).getByRole('button', { name: '개발팀' }).click()
+  await expect.poll(() => tryInSite(app, chatUrl(), 'window.opened')).toBe('r1/m1')
+  await notify({ id: 'm2', room: 'r2' })
+  await expect.poll(() => isVisible('toast.html')).toBe(true)
+  await expect.poll(() => isVisible('toast.html'), { timeout: 6000 }).toBe(false)
+  await notify({ id: 'm3', room: 'r3' })
+  await (await toast()).getByRole('button', { name: '개발팀' }).click()
+  await expect.poll(() => tryInSite(app, chatUrl(), 'window.opened')).toBe('r3/m3')
+})
+
 test('창을 닫아도 남아서 알리고, 알림을 누르면 창이 돌아온다', async () => {
   await start()
   await closeShell()
@@ -123,6 +136,18 @@ test('설정에서 미리 보고, 트레이에 남기를 끄면 창을 닫을 �
   const ended = app.waitForEvent('close', { timeout: 10_000 })
   await closeShell().catch(() => undefined)
   await ended
+})
+
+test('알림을 보낸 뒤 페이지를 새로 열어도, 준비되면 그 방으로 간다', async () => {
+  await start()
+  await notify({})
+  const page = await toast()
+  await inSite(app, chatUrl(), 'window.old = true; location.reload(); true')
+  await expect.poll(() => tryInSite(app, chatUrl(), 'typeof window.siteHub + typeof window.old')).toBe('objectundefined')
+  await page.getByRole('button', { name: '개발팀' }).click()
+  await expect(shell.getByText('새로고침(Ctrl+R)하면')).toBeVisible()
+  await inSite(app, chatUrl(), 'siteHub.onNotificationClick((room, id) => { window.opened = room + "/" + id }); true')
+  await expect.poll(() => tryInSite(app, chatUrl(), 'window.opened')).toBe('r1/m1')
 })
 
 test('안쪽 frame에는 알림 기능이 없다', async () => {

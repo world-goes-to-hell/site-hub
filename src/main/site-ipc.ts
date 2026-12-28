@@ -2,6 +2,7 @@ import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
 import { SITE_CHANNEL } from '../shared/ipc-site'
 import type { AlertSource, Alerts } from './alerts'
 import type { AutofillController } from './autofill/controller'
+import type { RoomClicks } from './room-clicks'
 
 function sourceOf({ sender, senderFrame }: IpcMainEvent): AlertSource<WebContents> {
   return {
@@ -15,7 +16,11 @@ function sourceOf({ sender, senderFrame }: IpcMainEvent): AlertSource<WebContent
  * 사이트 화면이 보내는 메시지. 어느 화면이 보냈는지와 값의 형식은 controller와 alerts가 확인한다.
  * senderFrame은 보낸 화면이 이동하면 null이 되므로 바로 읽는다.
  */
-export function registerSiteIpc(autofill: AutofillController, alerts: Alerts<WebContents>): void {
+export function registerSiteIpc(
+  autofill: AutofillController,
+  alerts: Alerts<WebContents>,
+  clicks: RoomClicks<WebContents>
+): void {
   ipcMain.on(SITE_CHANNEL.formFound, (event) => {
     void autofill.onFormFound(event.sender, event.senderFrame)
   })
@@ -30,5 +35,10 @@ export function registerSiteIpc(autofill: AutofillController, alerts: Alerts<Web
   })
   ipcMain.on(SITE_CHANNEL.dismissAlert, (event, room: unknown) => {
     alerts.dismiss(sourceOf(event), room)
+  })
+  ipcMain.on(SITE_CHANNEL.clickReady, (event) => {
+    const { sender } = event
+    if (!alerts.isTrusted(sourceOf(event))) return
+    if (clicks.ready(sender)) sender.once('did-navigate', () => clicks.left(sender))
   })
 }

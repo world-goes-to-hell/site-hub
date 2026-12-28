@@ -21,15 +21,18 @@ let timers: readonly number[] = []
 let seconds = 0
 
 /** 사이트가 보낸 글자는 언제나 글자로만 넣는다. */
-function fill(item: HTMLLIElement, { title, sender, body, icon }: ToastCard): void {
+function fill(item: HTMLLIElement, { title, sender, body, icon, sticky }: ToastCard): void {
   const find = (selector: string): HTMLElement => item.querySelector<HTMLElement>(selector)!
   find('strong').textContent = title
   find('.body').textContent = sender ? `${sender}: ${body}` : body
-  const initial = [...title][0]
+  // 앱이 묻는 카드는 문장의 첫 글자 대신 앱 이름의 첫 글자를 보인다.
+  const initial = sticky ? 'S' : [...title][0]
   const face = find('.face')
   if (!icon) return face.replaceChildren(initial)
   const image = new Image()
   image.alt = ''
+  // 사진을 누른 채 조금 움직이면 끌기가 시작돼 누르기가 취소된다.
+  image.draggable = false
   image.onerror = () => face.replaceChildren(initial)
   image.src = icon
   face.replaceChildren(image)
@@ -57,7 +60,7 @@ function count(): void {
   timers =
     seconds === 0 || isReading
       ? []
-      : shown.map((each) => window.setTimeout(() => leave(each), seconds * 1000))
+      : shown.filter(({ card }) => !card.sticky).map((each) => window.setTimeout(() => leave(each), seconds * 1000))
 }
 
 /** 음 두 개를 짧게 울린다. */

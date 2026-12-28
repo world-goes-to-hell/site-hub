@@ -11,6 +11,8 @@ export const SITE_CHANNEL = {
   /** site -> main. 페이지가 넘긴 새 메시지와, 읽은 방. */
   alert: 'site:alert',
   dismissAlert: 'site:dismiss-alert',
+  /** site -> main. 페이지가 onNotificationClick을 불러, 누른 알림을 받을 수 있다. */
+  clickReady: 'site:click-ready',
   /** main -> site. 사용자가 누른 알림의 방과 메시지 id. */
   openRoom: 'site:open-room'
 } as const

@@ -145,6 +145,23 @@ describe('createAlerts', () => {
     expect(cards()).toEqual([])
   })
 
+  it('앱의 물음은 메시지가 쌓여도 남고, 누르거나 닫은 것이 답이 된다', async () => {
+    const first = alerts.ask('새 버전', '받을까요')
+    for (const n of [1, 2, 3, 4]) alerts.receive(from(), { ...message, id: `m${n}`, room: `r${n}`, title: `방${n}` })
+    expect(cards().map(({ title }) => title)).toEqual(['새 버전', '방3', '방4'])
+    expect(cards().map(({ sticky }) => sticky)).toEqual([true, false, false])
+    const second = alerts.ask('더 새 버전', '받을까요')
+    await expect(first).resolves.toBe(false)
+    alerts.opened(cards().find(({ sticky }) => sticky)?.id)
+    await expect(second).resolves.toBe(true)
+    expect(open).not.toHaveBeenCalled()
+    const third = alerts.ask('또', '받을까요')
+    const { id, stamp } = cards().find(({ sticky }) => sticky)!
+    alerts.closed(id, stamp)
+    await expect(third).resolves.toBe(false)
+    expect(cards()).toHaveLength(2)
+  })
+
   it('앱의 안내는 알림을 꺼도 보이고, 누르면 앱을 연다', () => {
     settings = { ...DEFAULT_ALERTS, enabled: false, sound: false }
     alerts.tell('Site.Hub', '안내')

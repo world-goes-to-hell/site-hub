@@ -11,6 +11,8 @@ export interface ToastCard {
   readonly body: string
   /** data URL. 없으면 title의 첫 글자를 보인다. */
   readonly icon: string | null
+  /** 누르거나 닫을 때까지 둔다. */
+  readonly sticky: boolean
 }
 
 export interface ToastState {

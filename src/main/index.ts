@@ -19,10 +19,11 @@ import { createClipboardGuard, type ClipboardGuard } from './clipboard-guard'
 import { createDownloads } from './downloads'
 import { registerShellIpc } from './ipc'
 import { createNotificationLog, knownUnread } from './notification-log'
-import { confirmCertificate, confirmDownload, confirmMedia, confirmRestart } from './native-dialogs'
+import { confirmCertificate, confirmMedia, confirmRestart } from './native-dialogs'
 import { createQuitPath, type QuitPath, type QuitTasks } from './quit'
 import { createShellWindow, loadShellScreen } from './shell-window'
 import { bindShortcuts, type Shortcut } from './shortcuts'
+import { createRoomClicks, type RoomClicks } from './room-clicks'
 import { registerSiteIpc } from './site-ipc'
 import { siteListDialogs } from './site-list-dialogs'
 import { createSiteListTransfer } from './site-list-transfer'
@@ -37,6 +38,7 @@ import { systemClipboard } from './system-clipboard'
 import { applyTheme } from './theme'
 import { BADGE_SIZE, createTaskbarBadge } from './taskbar-badge'
 import { createTray, type AppTray } from './tray'
+import { createUpdateCards } from './update-cards'
 import { startUpdater, unconfiguredUpdater, type Updater } from './updater'
 import { createSessionGuard, type SessionGuard } from './views/session-setup'
 import { createChatDock, type ChatDock, type ChatDockDeps } from './views/chat-dock'
@@ -199,19 +201,31 @@ interface Wired {
  * 업데이트 서버 주소를 주고 만든 설치본에만 app-update.yml이 있다.
  * 없으면 확인을 시도하지 않는다.
  */
-function createUpdater(window: BrowserWindow, quit: QuitPath): Updater {
+function createUpdater(
+  window: BrowserWindow,
+  quit: QuitPath,
+  alerts: () => Alerts<Electron.WebContents>
+): Updater {
   const appVersion = app.getVersion()
   const configured = app.isPackaged && existsSync(join(process.resourcesPath, 'app-update.yml'))
   if (!configured) return unconfiguredUpdater(appVersion)
+  const cards = createUpdateCards({
+    alerts,
+    confirmRestart: (version) => confirmRestart(version, window)
+  })
+  let phase: UpdateStatus['phase'] = 'idle'
   const notify = (_message: string, status: UpdateStatus): void => {
     if (!window.isDestroyed()) window.webContents.send(SHELL_EVENT.updateStatus, status)
+    if (phase === 'downloading' && status.phase === 'available') cards.downloadFailed(updater.download)
+    phase = status.phase
   }
-  return startUpdater(autoUpdater, notify, {
+  const updater = startUpdater(autoUpdater, notify, {
     appVersion,
-    confirmDownload: (version) => confirmDownload(version, window),
-    confirmRestart: (version) => confirmRestart(version, window),
+    confirmDownload: cards.confirmDownload,
+    confirmRestart: cards.confirmRestart,
     quitThen: quit.quitThen
   })
+  return updater
 }
 
 function bookmarkImporter(sites: SiteStore, service: SiteService) {
@@ -392,6 +406,12 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     onClose: (id, stamp) => alerts.closed(id, stamp)
   })
   window.once('closed', () => toasts.destroy())
+  const clicks = createRoomClicks<Electron.WebContents>({
+    send: (contents, room, id) => {
+      if (!contents.isDestroyed()) contents.send(SITE_CHANNEL.openRoom, room, id)
+    },
+    now: () => Date.now()
+  })
   const alerts = createAlerts<Electron.WebContents>({
     settings: () => stores.settings.alerts(),
     siteOf: (contents) => {
@@ -404,11 +424,13 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
       (views.isShown(contents) || chat.isShown(contents)),
     open: (target) => {
       focusWindow(window)
-      if (target) openRoom(views, chat, openSite, target)
+      if (!target) return
+      const opened = openRoom(views, chat, clicks, openSite, target)
+      if (!opened) state.setNotice('이 화면을 새로고침(Ctrl+R)하면 누른 알림의 대화가 열립니다.')
     },
     show: (next) => toasts.show(next)
   })
-  registerSiteIpc(autofill, alerts)
+  registerSiteIpc(autofill, alerts, clicks)
   guardCertificates(siteOfContents, sessionGuard)
   const guard = createClipboardGuard(systemClipboard)
   const edits = accountService(stores, service, autofill, guard)
@@ -454,25 +476,39 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
 
 type OpenTarget = Parameters<Parameters<typeof createAlerts<Electron.WebContents>>[0]['open']>[0]
 
-/** 알림을 보낸 화면을 앞으로 꺼내고, 그 방을 열라고 알린다. */
+/**
+ * 알림을 보낸 화면을 앞으로 꺼내고, 그 방을 열라고 알린다.
+ * 다 열린 페이지가 알림을 받을 줄 모르면(사이트가 바뀌기 전에 열어 둔 페이지) false다.
+ */
 function openRoom(
   views: ViewManager,
   chat: ChatDock,
+  clicks: RoomClicks<Electron.WebContents>,
   openSite: (siteId: string) => void,
   { siteId, room, messageId, contents }: NonNullable<OpenTarget>
-): void {
+): boolean {
   const active = views.activeTab()
+  const activeContents = active?.siteId === siteId ? (active.contents as Electron.WebContents) : null
   const tab = contents.isDestroyed() ? null : views.tabOf(contents)
-  const tell = (target: Electron.WebContents): void => target.send(SITE_CHANNEL.openRoom, room, messageId)
-  // 그 사이트의 탭을 보고 있으면 빠른 채팅은 열리지 않으므로, 보고 있는 탭에서 연다.
-  if (active?.siteId === siteId) return tell(active.contents as Electron.WebContents)
+  const tell = (target: Electron.WebContents): boolean => {
+    clicks.deliver(target, room, messageId)
+    return clicks.isReady(target) || target.isLoadingMainFrame()
+  }
+  if (activeContents && clicks.isReady(activeContents)) return tell(activeContents)
   if (tab) {
     views.activate((tab.parent ?? tab).id)
-    tell(contents)
-  } else if (!contents.isDestroyed() && chat.tabOf(contents)) {
+    return tell(contents)
+  }
+  // 그 사이트의 탭을 보고 있으면 빠른 채팅은 열리지 않으므로, 보고 있는 탭에서 연다.
+  if (activeContents) return tell(activeContents)
+  if (!contents.isDestroyed() && chat.tabOf(contents)) {
     chat.reveal()
-    tell(contents)
-  } else openSite(siteId)
+    return tell(contents)
+  }
+  // 보낸 화면이 닫혔다. 사이트를 열고, 페이지가 준비되면 그 방으로 보낸다.
+  openSite(siteId)
+  const opened = views.activeTab()
+  return opened?.siteId !== siteId || tell(opened.contents as Electron.WebContents)
 }
 
 /** 창을 닫아도 앱을 끝내지 않는다. 끝내는 중이면 숨기지 않는다. */
@@ -529,7 +565,8 @@ async function start(): Promise<void> {
     if (window.isDestroyed()) app.quit()
     else window.close()
   })
-  const updater = createUpdater(window, quit)
+  // 업데이트 확인은 네트워크를 거치므로, 물을 때는 아래에서 만든 alerts가 있다.
+  const updater = createUpdater(window, quit, () => alerts)
   const { views, chat, alerts, quitTasks } = wire(window, stores, updater, hiding.tray)
   hiding.tray.sync()
   // 빠른 채팅의 화면과 팝업에도 저장하지 않은 내용이 있을 수 있다.

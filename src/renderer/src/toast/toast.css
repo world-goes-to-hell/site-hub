@@ -97,6 +97,11 @@ li.leaving {
   font-weight: 600;
 }
 
+/* 모서리가 투명한 사진 뒤로 배경색이 비치지 않게 한다. */
+.face:has(img) {
+  background: none;
+}
+
 .face img {
   width: 100%;
   height: 100%;

@@ -21,6 +21,7 @@ const siteHub: SiteHubApi = {
     // 페이지가 여러 번 등록해도 마지막 것만 부른다.
     ipcRenderer.removeAllListeners(SITE_CHANNEL.openRoom)
     ipcRenderer.on(SITE_CHANNEL.openRoom, (_event, room: string, id: string) => callback(room, id))
+    ipcRenderer.send(SITE_CHANNEL.clickReady)
   }
 }
 

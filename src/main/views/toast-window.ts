@@ -66,7 +66,10 @@ function create(): BrowserWindow {
   return window
 }
 
-/** 처음 알릴 때 만들고, 그 뒤에는 숨겼다가 다시 쓴다. */
+/**
+ * 알릴 때 만들고, 카드가 없어지면 닫는다. 숨겼다가 다시 쓰면 누르고 숨길 때의 마우스 상태가 남아,
+ * 다음 알림이 저절로 사라지지 않는다.
+ */
 export function createToastWindow({ onOpen, onClose }: ToastWindowDeps): ToastWindow {
   let window: BrowserWindow | null = null
   let ready = false
@@ -77,12 +80,16 @@ export function createToastWindow({ onOpen, onClose }: ToastWindowDeps): ToastWi
   const render = (): void => {
     if (!window || window.isDestroyed() || !ready) return
     const { cards } = state
-    if (cards.length > 0) window.setBounds(boundsFor(cards.length))
+    window.setBounds(boundsFor(cards.length))
     window.webContents.send(TOAST_CHANNEL.state, state)
     // 화면을 다시 불러와도 지난 소리를 되풀이하지 않는다.
     state = { ...state, sound: false }
-    if (cards.length === 0) window.hide()
-    else if (!window.isVisible()) window.showInactive()
+    if (!window.isVisible()) window.showInactive()
+  }
+  const close = (): void => {
+    if (window && !window.isDestroyed()) window.destroy()
+    window = null
+    ready = false
   }
   ipcMain.on(TOAST_CHANNEL.ready, ({ sender }) => {
     if (!isOurs(sender)) return
@@ -97,16 +104,13 @@ export function createToastWindow({ onOpen, onClose }: ToastWindowDeps): ToastWi
   return {
     show(next) {
       state = next
+      if (next.cards.length === 0) return close()
       if (!window || window.isDestroyed()) {
-        if (next.cards.length === 0) return
         ready = false
         window = create()
       }
       render()
     },
-    destroy() {
-      if (window && !window.isDestroyed()) window.destroy()
-      window = null
-    }
+    destroy: close
   }
 }
