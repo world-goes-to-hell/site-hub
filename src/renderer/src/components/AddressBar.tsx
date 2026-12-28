@@ -186,7 +186,12 @@ export function AddressBar(props: AddressBarProps) {
           disabled={!tab}
           onClick={() => onNavigate('reload')}
         />
-        <ToolButton icon="home" label="홈으로 이동" disabled={!tab} onClick={onHome} />
+        <ToolButton
+          icon="home"
+          label={tab?.siteId ? '이 사이트의 첫 화면으로 이동' : '홈으로 이동'}
+          disabled={!tab}
+          onClick={onHome}
+        />
       </div>
       {/* 탭을 바꾸면 고치던 주소를 버린다. */}
       <CurrentAddress

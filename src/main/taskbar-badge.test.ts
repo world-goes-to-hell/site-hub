@@ -79,6 +79,15 @@ describe('createTaskbarBadge', () => {
     expect(window.setOverlayIcon).toHaveBeenCalledTimes(1)
   })
 
+  test('창이 다시 나타나면 숫자가 있을 때만 다시 얹는다', () => {
+    const { window, badge } = setUp()
+    badge.redraw()
+    expect(window.setOverlayIcon).not.toHaveBeenCalled()
+    badge.show({ mail: 3 })
+    badge.redraw()
+    expect(window.setOverlayIcon.mock.calls).toEqual(Array(2).fill([image, '안 읽은 알림 3개']))
+  })
+
   test('창이 없어졌으면 아무것도 하지 않는다', () => {
     const { window, badge } = setUp()
     window.isDestroyed.mockReturnValue(true)

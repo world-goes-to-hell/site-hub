@@ -7,8 +7,24 @@ export const SITE_CHANNEL = {
   /** site -> main. 사용자가 로그인을 시도한 값(Credential). */
   submitted: 'site:submitted',
   /** main -> site. 채울 값(Credential)과 조건(FillOptions). */
-  fill: 'site:fill'
+  fill: 'site:fill',
+  /** site -> main. 페이지가 넘긴 새 메시지와, 읽은 방. */
+  alert: 'site:alert',
+  dismissAlert: 'site:dismiss-alert',
+  /** main -> site. 사용자가 누른 알림의 방과 메시지 id. */
+  openRoom: 'site:open-room'
 } as const
+
+/** 페이지의 window.siteHub. 등록한 사이트의 최상위 화면에만 있다. */
+export interface SiteHubApi {
+  readonly version: 1
+  /** 새 메시지를 알린다. 값의 형식과 보낸 화면은 main이 확인한다. */
+  notify(message: unknown): void
+  /** 다른 곳에서 읽은 방의 알림을 내린다. */
+  dismiss(room: unknown): void
+  /** 알림을 누르면 한 화면에서만 부른다. 페이지가 그 방의 메시지로 간다. */
+  onNotificationClick(callback: (room: string, id: string) => void): void
+}
 
 export interface Credential {
   readonly username: string

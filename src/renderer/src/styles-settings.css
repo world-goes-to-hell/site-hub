@@ -58,6 +58,22 @@
   gap: 8px;
 }
 
+.setting-check + .setting-check {
+  margin-top: 8px;
+}
+
+.setting-check + .setting-row {
+  margin-top: 12px;
+}
+
+.setting-row label {
+  color: var(--muted);
+}
+
+.setting .setting-short {
+  width: 130px;
+}
+
 .setting p {
   margin-bottom: 10px;
   color: var(--muted);

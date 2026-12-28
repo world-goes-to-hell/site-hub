@@ -277,7 +277,13 @@ function Navigation(props: NavigationProps) {
     run(window.hub.activateTab(null))
   }
   const close = (tabId: string): void => run(window.hub.closeTab(tabId))
-  const siteId = sites.find((site) => site.id === activeTab?.siteId)?.id
+  const activeSite = sites.find((site) => site.id === activeTab?.siteId)
+  const siteId = activeSite?.id
+  // 세션이 끝나 소개 화면으로 밀려난 사이트를 등록한 주소로 되돌린다. 임시 탭은 앱 홈으로 간다.
+  const goHome = (): void => {
+    if (activeSite) run(window.hub.openSite(activeSite.id, activeSite.url))
+    else activate(null)
+  }
   const accounts = siteId
     ? { open: overlay?.kind === 'accounts', show: () => show({ kind: 'accounts', siteId }) }
     : null
@@ -306,7 +312,7 @@ function Navigation(props: NavigationProps) {
         tab={activeTab}
         focusKey={newTab.active ? newTab.focusKey : null}
         onNavigate={(action) => run(window.hub.navigate(action))}
-        onHome={() => activate(null)}
+        onHome={goHome}
         onSubmit={commands.enterAddress}
         accounts={accounts}
         split={split || null}

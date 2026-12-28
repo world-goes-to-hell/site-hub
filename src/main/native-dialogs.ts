@@ -25,15 +25,28 @@ function toOptions({ message, detail, refuse, accept }: Question) {
   }
 }
 
-/** 입력하던 중에 Enter를 눌러도 다시 시작하지 않도록 기본 선택과 Esc는 "나중에"다. */
-export async function confirmRestart(version: string, window: BrowserWindow): Promise<boolean> {
-  if (window.isDestroyed()) return false
-  const question: Question = {
-    message: `새 버전 ${version}을 설치할 수 있습니다. 지금 다시 시작할까요?`,
-    detail: '"나중에"를 고르면 앱을 끝낼 때 설치합니다.',
+export const confirmDownload = (version: string, window: BrowserWindow): Promise<boolean> =>
+  askUpdate(window, {
+    message: `새 버전 ${version}이 있습니다. 지금 내려받을까요?`,
+    detail:
+      '"나중에"를 고르면 지금 버전을 그대로 씁니다. 설정의 "앱 정보"에서 언제든 받을 수 있습니다.',
     refuse: '나중에',
-    accept: '지금 다시 시작'
-  }
+    accept: '내려받기'
+  })
+
+export const confirmRestart = (version: string, window: BrowserWindow): Promise<boolean> =>
+  askUpdate(window, {
+    message: `새 버전 ${version}을 내려받았습니다. 지금 다시 시작해 설치할까요?`,
+    detail: '"나중에"를 고르면 설치하지 않습니다. 설정의 "앱 정보"에서 언제든 설치할 수 있습니다.',
+    refuse: '나중에',
+    accept: '다시 시작해 설치'
+  })
+
+/** 입력하던 중에 Enter를 눌러도 시작하지 않도록 기본 선택과 Esc는 "나중에"다. */
+async function askUpdate(window: BrowserWindow, question: Question): Promise<boolean> {
+  if (window.isDestroyed()) return false
+  // 트레이에 숨겨 둔 동안에는 묻지 않고, 창을 다시 열 때 묻는다.
+  if (!window.isVisible()) await new Promise<void>((resolve) => window.once('show', () => resolve()))
   const options = { ...toOptions(question), type: 'info' as const }
   const { response } = await dialog.showMessageBox(window, options)
   return response === 1
@@ -44,6 +57,7 @@ async function ask(contents: WebContents, main: BrowserWindow, question: Questio
   const popup = contents.isDestroyed() ? null : BrowserWindow.fromWebContents(contents)
   const parent = popup ?? main
   if (parent.isDestroyed()) return false
+  if (!parent.isVisible()) parent.show()
   const { response } = await dialog.showMessageBox(parent, toOptions(question))
   return response === 1
 }
@@ -53,6 +67,7 @@ export function confirmLeave(window: BrowserWindow): boolean {
   if (window.isDestroyed()) return false
   // 최소화한 창에 딸린 확인 창은 보이지 않아, 작업 표시줄에서 닫으면 앱이 멈춘 것처럼 보인다.
   if (window.isMinimized()) window.restore()
+  if (!window.isVisible()) window.show()
   const question: Question = {
     message: '이 화면을 나갈까요?',
     detail: '저장하지 않은 내용이 사라질 수 있습니다.',

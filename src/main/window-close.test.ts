@@ -36,6 +36,20 @@ describe('앱 창 닫기', () => {
     expect(closeAll).not.toHaveBeenCalled()
   })
 
+  test('트레이에 남기로 하면 묻지 않고 숨기며, 끝낼 때는 묻고 닫는다', async () => {
+    closeAll.mockResolvedValue(true)
+    const hide = vi.fn().mockReturnValueOnce(true).mockReturnValue(false)
+    window = new FakeWindow()
+    askBeforeClose(window as unknown as ClosableWindow, { hasTabs: () => true, closeAll }, onCancelled, hide)
+    window.close()
+    await settle()
+    expect([window.closed, closeAll.mock.calls.length]).toEqual([false, 0])
+    window.close()
+    await settle()
+    expect(window.closed).toBe(true)
+    expect(hide).toHaveBeenCalledTimes(2)
+  })
+
   test('탭을 모두 닫은 뒤에 창을 닫는다', async () => {
     closeAll.mockResolvedValue(true)
     window.close()

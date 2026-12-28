@@ -1,12 +1,21 @@
-import { ipcMain } from 'electron'
+import { ipcMain, type IpcMainEvent, type WebContents } from 'electron'
 import { SITE_CHANNEL } from '../shared/ipc-site'
+import type { AlertSource, Alerts } from './alerts'
 import type { AutofillController } from './autofill/controller'
 
+function sourceOf({ sender, senderFrame }: IpcMainEvent): AlertSource<WebContents> {
+  return {
+    contents: sender,
+    origin: senderFrame?.origin ?? '',
+    isMainFrame: senderFrame !== null && senderFrame.parent === null
+  }
+}
+
 /**
- * 사이트 화면이 보내는 메시지. 어느 화면이 보냈는지와 값의 형식은 controller가 확인한다.
+ * 사이트 화면이 보내는 메시지. 어느 화면이 보냈는지와 값의 형식은 controller와 alerts가 확인한다.
  * senderFrame은 보낸 화면이 이동하면 null이 되므로 바로 읽는다.
  */
-export function registerSiteIpc(autofill: AutofillController): void {
+export function registerSiteIpc(autofill: AutofillController, alerts: Alerts<WebContents>): void {
   ipcMain.on(SITE_CHANNEL.formFound, (event) => {
     void autofill.onFormFound(event.sender, event.senderFrame)
   })
@@ -15,5 +24,11 @@ export function registerSiteIpc(autofill: AutofillController): void {
   })
   ipcMain.on(SITE_CHANNEL.submitted, (event, credential: unknown) => {
     void autofill.onSubmitted(event.sender, event.senderFrame, credential)
+  })
+  ipcMain.on(SITE_CHANNEL.alert, (event, message: unknown) => {
+    alerts.receive(sourceOf(event), message)
+  })
+  ipcMain.on(SITE_CHANNEL.dismissAlert, (event, room: unknown) => {
+    alerts.dismiss(sourceOf(event), room)
   })
 }

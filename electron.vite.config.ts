@@ -22,6 +22,7 @@ export default defineConfig({
         input: {
           shell: resolve(__dirname, 'src/preload/shell.ts'),
           chat: resolve(__dirname, 'src/preload/chat.ts'),
+          toast: resolve(__dirname, 'src/preload/toast.ts'),
           site: resolve(__dirname, 'src/preload/site/index.ts')
         }
       }
@@ -33,7 +34,8 @@ export default defineConfig({
       rolldownOptions: {
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
-          chat: resolve(__dirname, 'src/renderer/chat.html')
+          chat: resolve(__dirname, 'src/renderer/chat.html'),
+          toast: resolve(__dirname, 'src/renderer/toast.html')
         }
       }
     }

@@ -70,6 +70,10 @@ const hub: ShellApi = {
   getNotifications: () => ipcRenderer.invoke(SHELL_CHANNEL.getNotifications),
   onNotifications: (callback) => subscribe(SHELL_EVENT.notifications, callback),
   clearNotifications: () => ipcRenderer.invoke(SHELL_CHANNEL.clearNotifications),
+  getAlerts: () => ipcRenderer.invoke(SHELL_CHANNEL.getAlerts),
+  setAlerts: (alerts) => ipcRenderer.invoke(SHELL_CHANNEL.setAlerts, alerts),
+  previewAlert: () => ipcRenderer.invoke(SHELL_CHANNEL.previewAlert),
+  downloadUpdate: () => ipcRenderer.invoke(SHELL_CHANNEL.downloadUpdate),
   installUpdate: () => ipcRenderer.invoke(SHELL_CHANNEL.installUpdate)
 }
 

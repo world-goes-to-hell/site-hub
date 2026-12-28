@@ -65,6 +65,8 @@ export interface BadgeWindow {
 export interface TaskbarBadge {
   /** 사이트마다의 안 읽은 수를 더해 보인다. */
   show(unread: Readonly<Record<string, number>>): void
+  /** 숨겼던 창이 다시 나타나면 작업 표시줄의 버튼이 새로 생겨 다시 얹어야 한다. */
+  redraw(): void
 }
 
 export function createTaskbarBadge(
@@ -72,14 +74,21 @@ export function createTaskbarBadge(
   toImage: (bitmap: Buffer) => NativeImage
 ): TaskbarBadge {
   let shown = ''
+  const draw = (): void => {
+    if (window.isDestroyed()) return
+    if (!shown) return window.setOverlayIcon(null, '')
+    window.setOverlayIcon(toImage(badgeBitmap(shown)), `안 읽은 알림 ${shown}개`)
+  }
   return {
+    redraw() {
+      if (shown) draw()
+    },
     show(unread) {
       const total = Object.values(unread).reduce((sum, count) => sum + count, 0)
       const text = badgeText(total)
       if (text === shown || window.isDestroyed()) return
       shown = text
-      if (!text) return window.setOverlayIcon(null, '')
-      window.setOverlayIcon(toImage(badgeBitmap(text)), `안 읽은 알림 ${text}개`)
+      draw()
     }
   }
 }

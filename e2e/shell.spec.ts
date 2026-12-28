@@ -184,6 +184,7 @@ test('열지 못한 주소는 이유를 알린다', async () => {
 })
 
 test('사이트가 열린 채 창을 닫아도 오류 없이 종료된다', async () => {
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ chatSiteId: null, alerts: { keepInTray: false } }))
   await saveSites(savedSite('a', '/aaa/', 0, false))
   await start()
   await shell.evaluate(() => window.hub.openSite('a'))
@@ -312,6 +313,7 @@ test('저장하지 않은 탭을 닫으면 묻고, 머무르기를 고르면 그
 })
 
 test('앱 창을 닫을 때도 묻고, 머무르기를 고르면 앱이 남는다', async () => {
+  await writeFile(join(userData, 'settings.json'), JSON.stringify({ chatSiteId: null, alerts: { keepInTray: false } }))
   await openUnsavedPage(`${fixture.url}/aaa/`)
   // 묻는 탭이 뒤에 있으면 앞으로 가져온다.
   await shell.evaluate(() => window.hub.activateTab(null))

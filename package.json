@@ -1,7 +1,7 @@
 {
   "name": "site-hub",
   "productName": "Site.Hub",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "업무·개발 사이트를 한 창에서 여는 데스크톱 브라우저",
   "main": "out/main/index.js",
   "author": "world-goes-to-hell",

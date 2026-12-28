@@ -88,7 +88,7 @@ npm run build:win
 
 ## 자동 업데이트
 
-설치한 앱은 시작할 때와 1시간마다 이 저장소의 [Releases](https://github.com/world-goes-to-hell/site-hub/releases)에서 새 버전을 확인합니다. 내려받으면 지금 다시 시작할지 묻고, "나중에"를 고르면 앱을 끝낼 때 설치합니다. `npm run dev`로 띄운 앱은 확인하지 않습니다.
+설치한 앱은 시작할 때와 1시간마다 이 저장소의 [Releases](https://github.com/world-goes-to-hell/site-hub/releases)에서 새 버전을 확인합니다. 새 버전이 있으면 내려받을지 묻고, 내려받은 뒤에는 다시 시작해 설치할지 묻습니다. "나중에"를 고르면 지금 버전을 그대로 쓰며, 설정의 "앱 정보"에서 언제든 업데이트할 수 있습니다. `npm run dev`로 띄운 앱은 확인하지 않습니다.
 
 이 PC의 서버로 업데이트를 시험할 때는 빌드하기 전에 주소를 넣습니다.
 

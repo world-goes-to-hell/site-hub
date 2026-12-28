@@ -2,10 +2,13 @@ import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import { app, clipboard, ClipboardItem, dialog, Menu, nativeImage, shell, type BrowserWindow } from 'electron'
 import { autoUpdater } from 'electron-updater'
+import type { AlertSettings } from '../shared/alerts'
 import { SHELL_EVENT, type ShortcutName, type UpdateStatus } from '../shared/ipc-shell'
 import { sessionOf } from '../shared/tab-session'
+import { SITE_CHANNEL } from '../shared/ipc-site'
 import type { Theme } from '../shared/theme'
 import type { Result } from '../shared/types'
+import { createAlerts, type Alerts } from './alerts'
 import { createAccountService } from './account-service'
 import { createAppState, type AppStateHolder } from './app-state'
 import { createAutoStart } from './auto-start'
@@ -16,7 +19,7 @@ import { createClipboardGuard, type ClipboardGuard } from './clipboard-guard'
 import { createDownloads } from './downloads'
 import { registerShellIpc } from './ipc'
 import { createNotificationLog, knownUnread } from './notification-log'
-import { confirmCertificate, confirmMedia, confirmRestart } from './native-dialogs'
+import { confirmCertificate, confirmDownload, confirmMedia, confirmRestart } from './native-dialogs'
 import { createQuitPath, type QuitPath, type QuitTasks } from './quit'
 import { createShellWindow, loadShellScreen } from './shell-window'
 import { bindShortcuts, type Shortcut } from './shortcuts'
@@ -33,11 +36,13 @@ import { createSiteStore, type SiteStore } from './store/site-store'
 import { systemClipboard } from './system-clipboard'
 import { applyTheme } from './theme'
 import { BADGE_SIZE, createTaskbarBadge } from './taskbar-badge'
+import { createTray, type AppTray } from './tray'
 import { startUpdater, unconfiguredUpdater, type Updater } from './updater'
 import { createSessionGuard, type SessionGuard } from './views/session-setup'
 import { createChatDock, type ChatDock, type ChatDockDeps } from './views/chat-dock'
 import { watchFavicons } from './views/favicon-watch'
 import { webUrlOf } from './views/site-contents'
+import { createToastWindow } from './views/toast-window'
 import { bindEditMenu } from './views/context-menu'
 import { createViewManager, type ViewManager, type ViewManagerDeps } from './views/view-manager'
 import { askBeforeClose } from './window-close'
@@ -186,6 +191,7 @@ function createSiteViews(
 interface Wired {
   readonly views: ViewManager
   readonly chat: ChatDock
+  readonly alerts: Alerts<Electron.WebContents>
   readonly quitTasks: QuitTasks
 }
 
@@ -202,6 +208,7 @@ function createUpdater(window: BrowserWindow, quit: QuitPath): Updater {
   }
   return startUpdater(autoUpdater, notify, {
     appVersion,
+    confirmDownload: (version) => confirmDownload(version, window),
     confirmRestart: (version) => confirmRestart(version, window),
     quitThen: quit.quitThen
   })
@@ -260,7 +267,7 @@ function chatSetting(stores: Stores, changed: () => void) {
   }
 }
 
-function wire(window: BrowserWindow, stores: Stores, updater: Updater): Wired {
+function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: AppTray): Wired {
   const { sites, accounts } = stores
   const send = (channel: string, value: unknown): void => {
     if (!window.isDestroyed()) window.webContents.send(channel, value)
@@ -277,6 +284,7 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater): Wired {
   const badge = createTaskbarBadge(window, (bitmap) =>
     nativeImage.createFromBitmap(bitmap, { width: BADGE_SIZE, height: BADGE_SIZE, scaleFactor: 2 })
   )
+  window.on('show', () => badge.redraw())
   const notifications = createNotificationLog({
     publish: (list) => send(SHELL_EVENT.notifications, list),
     now: () => Date.now()
@@ -294,6 +302,7 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater): Wired {
       icons: () => stores.icons.iconsFor(stores.sites.list()),
       publish: (next) => {
         badge.show(next.unread)
+        tray.showUnread(next.unread)
         notifications.record(knownUnread(next.tabs, next.sites, chat.unreadCount()))
         stores.session.save(sessionOf(next.tabs, next.activeTabId))
         send(SHELL_EVENT.stateChanged, next)
@@ -344,7 +353,6 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater): Wired {
     onChange: () => state.changed(),
     onNotice: (notice) => state.setNotice(notice)
   })
-  registerSiteIpc(autofill)
   const runShortcut = shortcutRunner(views, state, (name) => {
     // 찾을 글자가 사이트의 입력칸에 들어가지 않게 먼저 앱 화면으로 입력을 옮긴다.
     if (name === 'find' && !window.isDestroyed()) window.webContents.focus()
@@ -379,6 +387,28 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater): Wired {
         .catch(() => state.setNotice('빠른 채팅 버튼의 자리를 저장하지 못했습니다.'))
     }
   })
+  const toasts = createToastWindow({
+    onOpen: (id) => alerts.opened(id),
+    onClose: (id, stamp) => alerts.closed(id, stamp)
+  })
+  window.once('closed', () => toasts.destroy())
+  const alerts = createAlerts<Electron.WebContents>({
+    settings: () => stores.settings.alerts(),
+    siteOf: (contents) => {
+      const id = siteOfContents(contents)
+      return sites.list().find((site) => site.id === id) ?? null
+    },
+    isWatching: (contents) =>
+      !window.isDestroyed() &&
+      window.isFocused() &&
+      (views.isShown(contents) || chat.isShown(contents)),
+    open: (target) => {
+      focusWindow(window)
+      if (target) openRoom(views, chat, openSite, target)
+    },
+    show: (next) => toasts.show(next)
+  })
+  registerSiteIpc(autofill, alerts)
   guardCertificates(siteOfContents, sessionGuard)
   const guard = createClipboardGuard(systemClipboard)
   const edits = accountService(stores, service, autofill, guard)
@@ -395,6 +425,18 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater): Wired {
       return stores.settings.setTheme(next)
     }
   }
+  const alertSettings = {
+    current: () => stores.settings.alerts(),
+    choose: async (next: AlertSettings) => {
+      await stores.settings.setAlerts(next)
+      tray.sync()
+    },
+    preview: () => {
+      const { showBody } = stores.settings.alerts()
+      const body = showBody ? '새 메시지가 오면 이렇게 보입니다.' : '새 메시지가 도착했습니다.'
+      alerts.tell('홍길동', body)
+    }
+  }
   const capture = createCaptureOutput({
     copyImage: (png) =>
       clipboard.write([new ClipboardItem({ 'image/png': new Blob([new Uint8Array(png)], { type: 'image/png' }) })]),
@@ -406,8 +448,72 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater): Wired {
     },
     now: () => new Date()
   })
-  registerShellIpc({ ...ipc, theme, capture, bookmarks, siteList, autoStart, downloads, notifications, updater, setChatSite, sites: () => sites.list() })
-  return { views, chat, quitTasks: [() => stores.session.flush(), () => views.flushCookies(), () => guard.dispose()] }
+  registerShellIpc({ ...ipc, alerts: alertSettings, theme, capture, bookmarks, siteList, autoStart, downloads, notifications, updater, setChatSite, sites: () => sites.list() })
+  return { views, chat, alerts, quitTasks: [() => stores.session.flush(), () => views.flushCookies(), () => guard.dispose()] }
+}
+
+type OpenTarget = Parameters<Parameters<typeof createAlerts<Electron.WebContents>>[0]['open']>[0]
+
+/** 알림을 보낸 화면을 앞으로 꺼내고, 그 방을 열라고 알린다. */
+function openRoom(
+  views: ViewManager,
+  chat: ChatDock,
+  openSite: (siteId: string) => void,
+  { siteId, room, messageId, contents }: NonNullable<OpenTarget>
+): void {
+  const active = views.activeTab()
+  const tab = contents.isDestroyed() ? null : views.tabOf(contents)
+  const tell = (target: Electron.WebContents): void => target.send(SITE_CHANNEL.openRoom, room, messageId)
+  // 그 사이트의 탭을 보고 있으면 빠른 채팅은 열리지 않으므로, 보고 있는 탭에서 연다.
+  if (active?.siteId === siteId) return tell(active.contents as Electron.WebContents)
+  if (tab) {
+    views.activate((tab.parent ?? tab).id)
+    tell(contents)
+  } else if (!contents.isDestroyed() && chat.tabOf(contents)) {
+    chat.reveal()
+    tell(contents)
+  } else openSite(siteId)
+}
+
+/** 창을 닫아도 앱을 끝내지 않는다. 끝내는 중이면 숨기지 않는다. */
+function createHiding(window: BrowserWindow, settings: SettingsStore) {
+  let quitting = false
+  app.on('before-quit', () => {
+    quitting = true
+  })
+  // Windows를 끝내거나 로그아웃할 때 숨어서 남으려 하지 않는다.
+  window.on('query-session-end', () => {
+    quitting = true
+  })
+  const tray = createTray({
+    isWanted: () => settings.alerts().keepInTray,
+    isMuted: () => !settings.alerts().enabled,
+    setMuted: (muted) => {
+      settings.setAlerts({ ...settings.alerts(), enabled: !muted }).catch(() => undefined)
+    },
+    open: () => focusWindow(window),
+    quit: () => app.quit()
+  })
+  app.on('will-quit', () => tray.destroy())
+  return {
+    tray,
+    startQuit: () => {
+      quitting = true
+    },
+    cancelQuit: () => {
+      quitting = false
+    },
+    /** 숨겼으면 true다. 처음 한 번은 앱이 남아 있다고 알려 준다. */
+    hide: (tell: Alerts<Electron.WebContents>['tell']): boolean => {
+      if (quitting || !settings.alerts().keepInTray) return false
+      window.hide()
+      if (!settings.isTrayTold()) {
+        tell(APP_NAME, '창을 닫아도 알림을 받습니다. 끝내려면 트레이 아이콘을 오른쪽 클릭하세요.')
+        settings.setTrayTold().catch(() => undefined)
+      }
+      return true
+    }
+  }
 }
 
 async function start(): Promise<void> {
@@ -417,10 +523,15 @@ async function start(): Promise<void> {
   const window = createShellWindow(APP_NAME)
   app.on('second-instance', () => focusWindow(window))
   // 종료할 때는 쿠키를 디스크에 쓰고 복사한 비밀번호를 지운다. 업데이트 설치도 같은 절차를 거친다.
-  const quit = createQuitPath(app, FLUSH_TIMEOUT_MS, () =>
-    window.isDestroyed() ? app.quit() : window.close()
-  )
-  const { views, chat, quitTasks } = wire(window, stores, createUpdater(window, quit))
+  const hiding = createHiding(window, stores.settings)
+  const quit = createQuitPath(app, FLUSH_TIMEOUT_MS, () => {
+    hiding.startQuit()
+    if (window.isDestroyed()) app.quit()
+    else window.close()
+  })
+  const updater = createUpdater(window, quit)
+  const { views, chat, alerts, quitTasks } = wire(window, stores, updater, hiding.tray)
+  hiding.tray.sync()
   // 빠른 채팅의 화면과 팝업에도 저장하지 않은 내용이 있을 수 있다.
   const closable = {
     hasTabs: () => views.hasTabs() || chat.isOpened(),
@@ -432,7 +543,11 @@ async function start(): Promise<void> {
       return closed
     }
   }
-  askBeforeClose(window, closable, quit.cancel)
+  const cancelQuit = (): void => {
+    hiding.cancelQuit()
+    quit.cancel()
+  }
+  askBeforeClose(window, closable, cancelQuit, () => hiding.hide(alerts.tell))
   window.on('closed', () => {
     stores.session.freeze()
     chat.destroy()
@@ -454,6 +569,7 @@ async function start(): Promise<void> {
 function focusWindow(window: BrowserWindow): void {
   if (window.isDestroyed()) return
   if (window.isMinimized()) window.restore()
+  if (!window.isVisible()) window.show()
   window.focus()
 }
 

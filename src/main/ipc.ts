@@ -1,4 +1,5 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { parseAlerts, type AlertSettings } from '../shared/alerts'
 import {
   SHELL_CHANNEL,
   type ContentBounds,
@@ -26,6 +27,11 @@ import type { ViewManager } from './views/view-manager'
 
 export interface ShellIpcDeps {
   readonly capture: CaptureOutput
+  readonly alerts: {
+    current(): AlertSettings
+    choose(alerts: AlertSettings): Promise<void>
+    preview(): void
+  }
   readonly theme: { current(): Theme; choose(theme: Theme): Promise<void> }
   setChatSite(siteId: string | null): Promise<Result<null>>
   readonly window: BrowserWindow
@@ -204,6 +210,7 @@ function updateHandlers({ updater, autoStart }: ShellIpcDeps): Record<string, Ha
     [SHELL_CHANNEL.setAutoStart]: (enabled) => autoStart.set(flag(enabled, 'enabled')),
     [SHELL_CHANNEL.getUpdateStatus]: () => updater.status(),
     [SHELL_CHANNEL.checkForUpdate]: () => updater.check(),
+    [SHELL_CHANNEL.downloadUpdate]: () => updater.download(),
     [SHELL_CHANNEL.installUpdate]: () => updater.install()
   }
 }
@@ -255,8 +262,11 @@ function downloadHandlers({ downloads }: ShellIpcDeps): Record<string, Handler> 
   }
 }
 
-function notificationHandlers({ notifications }: ShellIpcDeps): Record<string, Handler> {
+function notificationHandlers({ notifications, alerts }: ShellIpcDeps): Record<string, Handler> {
   return {
+    [SHELL_CHANNEL.getAlerts]: () => alerts.current(),
+    [SHELL_CHANNEL.setAlerts]: (next) => alerts.choose(parseAlerts(next)),
+    [SHELL_CHANNEL.previewAlert]: () => alerts.preview(),
     [SHELL_CHANNEL.getNotifications]: () => notifications.list(),
     [SHELL_CHANNEL.clearNotifications]: () => notifications.clear()
   }

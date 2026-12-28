@@ -441,6 +441,7 @@ test('임시 탭의 팝업은 로그인 공간만 같이 쓰고, 채우지도 �
 })
 
 test('앱 창을 닫으면 팝업도 닫히고 앱이 끝난다', async () => {
+  await shell.evaluate(async () => window.hub.setAlerts({ ...(await window.hub.getAlerts()), keepInTray: false }))
   await open('A', homeA())
   await popUp(homeA(), `${urlA()}one`)
   const ended = app.waitForEvent('close', { timeout: 10_000 })

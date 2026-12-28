@@ -1,6 +1,6 @@
-// 등록한 사이트 화면용 preload. 페이지가 부를 수 있는 API는 하나도 노출하지 않는다.
-import { ipcRenderer } from 'electron'
-import { SITE_CHANNEL, type Credential, type FillOptions } from '../../shared/ipc-site'
+// 등록한 사이트 화면용 preload. 페이지가 부를 수 있는 것은 알림을 넘기는 window.siteHub뿐이다.
+import { contextBridge, ipcRenderer } from 'electron'
+import { SITE_CHANNEL, type Credential, type FillOptions, type SiteHubApi } from '../../shared/ipc-site'
 import { watchLogin } from './login-watcher'
 
 const watcher = watchLogin(window, {
@@ -12,3 +12,16 @@ const watcher = watchLogin(window, {
 ipcRenderer.on(SITE_CHANNEL.fill, (_event, credential: Credential, options: FillOptions) =>
   watcher.fill(credential, options)
 )
+
+const siteHub: SiteHubApi = {
+  version: 1,
+  notify: (message) => ipcRenderer.send(SITE_CHANNEL.alert, message),
+  dismiss: (room) => ipcRenderer.send(SITE_CHANNEL.dismissAlert, room),
+  onNotificationClick: (callback) => {
+    // 페이지가 여러 번 등록해도 마지막 것만 부른다.
+    ipcRenderer.removeAllListeners(SITE_CHANNEL.openRoom)
+    ipcRenderer.on(SITE_CHANNEL.openRoom, (_event, room: string, id: string) => callback(room, id))
+  }
+}
+
+if (process.isMainFrame) contextBridge.exposeInMainWorld('siteHub', siteHub)

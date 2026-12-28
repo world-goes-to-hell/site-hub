@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { UpdateStatus } from '../../../shared/ipc-shell'
 import type { Site } from '../../../shared/types'
 import { updateButton } from '../update-model'
+import { AlertSetting } from './AlertSetting'
 import { AutoStartSetting } from './AutoStartSetting'
 import { siteFullName } from './labels'
 import { ModalDialog } from './ModalDialog'
@@ -29,6 +30,7 @@ function AppInfo({ status }: { readonly status: UpdateStatus }) {
   const { label, action } = updateButton(status.phase)
   const run = (): void => {
     if (action === 'check') void window.hub.checkForUpdate()
+    if (action === 'download') void window.hub.downloadUpdate()
     if (action === 'install') void window.hub.installUpdate()
   }
   return (
@@ -115,6 +117,7 @@ export function SettingsDialog({ sites, chatSiteId, onImport, onClose }: Setting
       <AppInfo status={status} />
       <ThemeSetting />
       <QuickChat sites={sites} chatSiteId={chatSiteId} />
+      <AlertSetting />
       <SiteListSetting />
       <AutoStartSetting />
       <section className="setting">

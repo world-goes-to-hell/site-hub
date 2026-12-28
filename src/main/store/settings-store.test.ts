@@ -2,6 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { DEFAULT_ALERTS } from '../../shared/alerts'
 import { createSettingsStore } from './settings-store'
 
 let dir: string
@@ -44,6 +45,16 @@ describe('createSettingsStore', () => {
     await writeFile(join(dir, 'settings.json'), JSON.stringify(wrong))
     const again = await createSettingsStore(dir)
     expect([again.chatSiteId(), again.chatSpot()]).toEqual(['a', null])
+  })
+
+  it('알림 설정을 저장하고, 예전 파일은 기본값으로 읽는다', async () => {
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ chatSiteId: 'a' }))
+    const store = await createSettingsStore(dir)
+    expect([store.alerts(), store.isTrayTold()]).toEqual([DEFAULT_ALERTS, false])
+    const alerts = { ...DEFAULT_ALERTS, showBody: false, seconds: 0 }
+    await Promise.all([store.setAlerts(alerts), store.setTrayTold()])
+    const again = await createSettingsStore(dir)
+    expect([again.alerts(), again.isTrayTold(), again.chatSiteId()]).toEqual([alerts, true, 'a'])
   })
 
   it('사이트마다 배율을 저장하고, 100%로 되돌리면 지운다', async () => {

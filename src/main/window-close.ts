@@ -11,11 +11,13 @@ export interface ClosableViews {
   closeAll(): Promise<boolean>
 }
 
-/** 앱 창을 닫기 전에 저장하지 않은 화면을 묻는다. 머무르기를 고르면 창을 닫지 않는다. */
+/** 트레이에 남기로 했으면 숨기고, 아니면 앱 창을 닫기 전에 저장하지 않은 화면을 묻는다. 머무르기를 고르면 창을 닫지 않는다. */
 export function askBeforeClose(
   window: ClosableWindow,
   views: ClosableViews,
-  onCancelled: () => void
+  onCancelled: () => void,
+  /** 끝내지 않고 숨겼으면 true다. */
+  hide: () => boolean = () => false
 ): void {
   let asking = false
   let confirmed = false
@@ -27,7 +29,9 @@ export function askBeforeClose(
     if (!window.isDestroyed()) window.close()
   }
   window.on('close', (event) => {
-    if (confirmed || (!asking && !views.hasTabs())) return
+    if (confirmed) return
+    if (!asking && hide()) return event.preventDefault()
+    if (!asking && !views.hasTabs()) return
     event.preventDefault()
     if (asking) return
     asking = true

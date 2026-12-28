@@ -13,6 +13,10 @@ describe('업데이트 버튼', () => {
     }
   )
 
+  test('새 버전이 있으면 내려받기 버튼이 된다', () => {
+    expect(updateButton('available')).toEqual({ label: '내려받기', action: 'download' })
+  })
+
   test('내려받았으면 설치 버튼이 된다', () => {
     expect(updateButton('ready')).toEqual({ label: '다시 시작해 설치', action: 'install' })
   })

@@ -13,6 +13,9 @@ files:
 extraResources:
   - from: src/renderer/src/assets/Pretendard-LICENSE.txt
     to: licenses/Pretendard-LICENSE.txt
+  # 트레이 아이콘.
+  - from: resources/icon.ico
+    to: icon.ico
 win:
   executableName: Site.Hub
   icon: resources/icon.ico

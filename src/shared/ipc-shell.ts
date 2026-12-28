@@ -1,3 +1,4 @@
+import type { AlertSettings } from './alerts'
 import type { SplitPair, SplitTarget } from './split-view'
 import type { Theme } from './theme'
 import type {
@@ -96,6 +97,7 @@ export type UpdatePhase =
   | 'unconfigured'
   | 'idle'
   | 'checking'
+  | 'available'
   | 'downloading'
   | 'ready'
   | 'latest'
@@ -145,6 +147,10 @@ export interface ShellApi {
   saveCapture(png: string): Promise<Result<boolean>>
   getTheme(): Promise<Theme>
   setTheme(theme: Theme): Promise<void>
+  getAlerts(): Promise<AlertSettings>
+  setAlerts(alerts: AlertSettings): Promise<void>
+  /** 지금 설정으로 알림을 하나 띄운다. */
+  previewAlert(): Promise<void>
   setChatSite(siteId: string | null): Promise<Result<null>>
   createSite(input: SiteInput): Promise<Result<Site>>
   updateSite(id: string, input: SiteInput, options?: UpdateSiteOptions): Promise<Result<Site>>
@@ -187,6 +193,8 @@ export interface ShellApi {
   getNotifications(): Promise<readonly NotificationEntry[]>
   onNotifications(callback: (list: readonly NotificationEntry[]) => void): () => void
   clearNotifications(): Promise<void>
+  /** 찾은 새 버전이 있을 때만 내려받는다. */
+  downloadUpdate(): Promise<void>
   /** 내려받은 업데이트가 있을 때만 앱을 끝내고 설치한다. */
   installUpdate(): Promise<void>
 }
@@ -240,6 +248,9 @@ export const SHELL_CHANNEL = {
   saveCapture: 'shell:save-capture',
   getTheme: 'shell:get-theme',
   setTheme: 'shell:set-theme',
+  getAlerts: 'shell:get-alerts',
+  setAlerts: 'shell:set-alerts',
+  previewAlert: 'shell:preview-alert',
   setChatSite: 'shell:set-chat-site',
   createSite: 'shell:create-site',
   updateSite: 'shell:update-site',
@@ -270,6 +281,7 @@ export const SHELL_CHANNEL = {
   clearDownloads: 'shell:clear-downloads',
   getNotifications: 'shell:get-notifications',
   clearNotifications: 'shell:clear-notifications',
+  downloadUpdate: 'shell:download-update',
   installUpdate: 'shell:install-update'
 } as const
 

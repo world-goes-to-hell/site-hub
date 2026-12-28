@@ -102,6 +102,8 @@ export interface ViewManager {
   requestClosePanelPopups(): Promise<boolean>
   /** 탭이나 팝업이 속한 사이트. */
   siteOf(contents: SiteContents): string | null
+  /** 지금 창에 보이는 탭의 화면이다. */
+  isShown(contents: SiteContents): boolean
   /** 임시 탭의 아이콘(data URL). 임시 탭이 아닌 화면은 무시한다. */
   setTabIcon(contents: WebContents, pageUrl: string, icon: string): void
   /** 메일 링크. 페이지가 메일 프로그램을 계속 띄우지 못하게 간격을 둔다. */
@@ -570,6 +572,10 @@ class SiteViews implements ViewManager {
   siteOf(contents: SiteContents): string | null {
     const tab = this.list.find(({ view }) => view.webContents === contents)
     return (tab ?? this.popups.find(contents))?.siteId ?? null
+  }
+
+  isShown(contents: SiteContents): boolean {
+    return this.shownTabs().some(({ view }) => view.webContents === contents)
   }
 
   attachPanel(contents: WebContents, siteId: string): () => void {

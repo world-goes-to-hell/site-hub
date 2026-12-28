@@ -76,6 +76,10 @@ export interface ChatDock {
   unreadCount(): SiteUnread | null
   /** 사이트를 지우거나 옮기기 전에 화면을 닫는다. */
   closeSite(siteId: string): void
+  /** 채팅 화면이 지금 창에 보인다. */
+  isShown(contents: SiteContents): boolean
+  /** 창이 닫혀 있으면 연다. */
+  reveal(): void
   /** 채팅 화면을 열어 둔 상태다. */
   isOpened(): boolean
   /** 앱을 끝내기 전에 묻는다. 머무르기를 고르면 false다. */
@@ -227,6 +231,16 @@ class Dock implements ChatDock {
     const { contents } = views
     const unknown = error !== null || contents.isDestroyed() || contents.isLoadingMainFrame()
     return unread === 0 && unknown ? null : { siteId: views.siteId, unread }
+  }
+
+  isShown(contents: SiteContents): boolean {
+    const { views } = this
+    return this.open && views?.contents === contents && views.page.getVisible()
+  }
+
+  reveal(): void {
+    if (!this.open) this.toggle()
+    else this.focusPage()
   }
 
   isOpened(): boolean {
