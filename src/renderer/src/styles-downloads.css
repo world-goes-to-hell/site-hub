@@ -1,0 +1,62 @@
+/* 내려받기 목록 */
+
+.downloads {
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.download {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 0;
+}
+
+.download + .download {
+  border-top: 1px solid var(--line);
+}
+
+.download-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.download-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.download-status,
+.download-empty {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.download progress {
+  width: 100%;
+  accent-color: var(--accent);
+}
+
+.settings-button .footer-count {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  line-height: 15px;
+  text-align: center;
+}
+
+.settings-button:has(.footer-count) {
+  position: relative;
+}

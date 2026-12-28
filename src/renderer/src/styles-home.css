@@ -1,0 +1,188 @@
+/* 홈 */
+
+.home {
+  position: relative;
+  height: 100%;
+  animation: rise-in 200ms var(--ease);
+}
+
+.home-body {
+  height: 100%;
+  padding: 32px 40px 48px;
+  overflow-y: auto;
+}
+
+.home-body > section {
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.home-body > section + section {
+  margin-top: 36px;
+}
+
+.home-body h2 {
+  margin-bottom: 12px;
+  font-size: 18px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+
+/* 아이콘으로 찾는 공통 업무. 첫 아이콘이 제목의 왼쪽 끝에 맞는다. */
+.common-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, 112px);
+  align-items: start;
+  gap: 4px 8px;
+  margin: 0 -32px;
+}
+
+.card {
+  border-radius: 14px;
+}
+
+.card .site-open {
+  flex-direction: column;
+  gap: 10px;
+  padding: 16px 6px 13px;
+  border-radius: 14px;
+  font-weight: 500;
+  text-align: center;
+}
+
+/* 긴 이름은 두 줄까지 보인다. */
+.card .site-open > .ellipsis {
+  display: -webkit-box;
+  max-width: 100%;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  white-space: normal;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.card .site-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 13px;
+  font-size: 22px;
+}
+
+.card .site-more {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+}
+
+.card:hover,
+.home-row:hover {
+  background: var(--hover);
+}
+
+/* 관리 버튼은 가리킨 항목에만 보인다. */
+.home .site-more {
+  opacity: 0;
+}
+
+.home .site-entry:is(:hover, :focus-within) .site-more {
+  opacity: 1;
+}
+
+.project-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 380px), 1fr));
+  gap: 16px;
+}
+
+.project-card {
+  min-width: 0;
+  padding: 16px 16px 12px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.project-card h3 {
+  margin: 0 6px 10px;
+  overflow-wrap: anywhere;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+/* 개발은 언제나 왼쪽, 운영은 언제나 오른쪽에 놓아 자리로도 구분한다. */
+.env-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.env-column.env-dev {
+  grid-column: 1;
+}
+
+.env-column.env-prod {
+  grid-column: 2;
+}
+
+.env-column.env-common {
+  grid-column: 1 / -1;
+}
+
+.env-column > .env-badge {
+  display: block;
+  margin-bottom: 4px;
+  padding: 0 6px 5px;
+  border-bottom: 1px solid color-mix(in srgb, var(--env-ink) 40%, var(--surface));
+  border-radius: 0;
+  background: none;
+}
+
+.home-row {
+  height: 36px;
+  padding-right: 6px;
+  border-radius: 8px;
+}
+
+.home-row .site-open {
+  gap: 10px;
+  padding-left: 6px;
+  border-radius: 8px;
+}
+
+.home-row .site-icon {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+}
+
+.home-empty {
+  max-width: 460px;
+  margin: 8vh auto 0;
+  text-align: center;
+}
+
+.home-empty h2 {
+  justify-content: center;
+}
+
+.home-empty p {
+  margin-bottom: 20px;
+  color: var(--muted);
+  word-break: keep-all;
+}
+
+.load-error {
+  animation: rise-in 200ms var(--ease);
+  padding: 0 16px;
+}
+
+.load-error h2 {
+  margin-bottom: 8px;
+  font-size: 18px;
+}
+
+.load-error p span {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}

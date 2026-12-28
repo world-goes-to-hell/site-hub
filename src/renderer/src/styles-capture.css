@@ -1,0 +1,46 @@
+/* 화면 캡처 */
+
+.dialog-capture {
+  width: min(1100px, calc(100vw - 48px));
+}
+
+.dialog-capture canvas {
+  display: block;
+  max-width: 100%;
+  /* 창의 머리와 바닥, 도구 줄을 뺀 높이. */
+  max-height: calc(100vh - 240px);
+  margin: 0 auto;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.capture-tools {
+  display: flex;
+  gap: 4px;
+  margin-bottom: 12px;
+}
+
+.capture-tools button {
+  height: 32px;
+  padding: 0 12px;
+  border-radius: 8px;
+}
+
+.capture-tools button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.capture-tools button[aria-pressed='true'] {
+  background: light-dark(#dbe5f2, #2b3d56);
+  font-weight: 600;
+}
+
+.capture-tools button:disabled {
+  color: light-dark(#a9b3c3, #566170);
+}
+
+.capture-tools .capture-undo {
+  margin-left: auto;
+}

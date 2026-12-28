@@ -1,0 +1,124 @@
+/* Chrome 북마크 가져오기 */
+
+.dialog footer .footer-link {
+  margin-right: auto;
+  padding: 0;
+  border: 0;
+  color: var(--navy);
+}
+
+.dialog footer .footer-link:hover:not(:disabled) {
+  background: none;
+  text-decoration: underline;
+}
+
+.dialog-import {
+  width: min(560px, calc(100vw - 32px));
+}
+
+.dialog-import .dialog-body {
+  display: flex;
+  flex-direction: column;
+}
+
+/* 목록만 스크롤한다. 창이 아주 낮으면 본문 전체가 스크롤된다. */
+.dialog-import .dialog-body > * {
+  flex: none;
+}
+
+.dialog-import .dialog-error {
+  max-height: 110px;
+  overflow-y: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.import-note {
+  margin-bottom: 12px;
+  color: var(--muted);
+  font-size: 13px;
+  word-break: keep-all;
+}
+
+.import-search {
+  width: 100%;
+  height: 36px;
+  margin-bottom: 8px;
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+}
+
+.dialog-import .dialog-body > .import-list {
+  flex: 1 1 320px;
+  min-height: 150px;
+  margin: 0;
+  padding: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  list-style: none;
+}
+
+.import-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.import-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 11px;
+  cursor: pointer;
+}
+
+.import-row:hover {
+  background: var(--side);
+}
+
+.import-row:has(:checked) {
+  background: light-dark(#f0f5fc, #22324a);
+}
+
+.import-row.registered {
+  cursor: default;
+}
+
+.import-row input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  accent-color: var(--navy);
+}
+
+.import-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.import-text span {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.import-registered {
+  flex: none;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.import-empty {
+  padding: 24px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
+.import-count {
+  align-self: center;
+  margin-right: auto;
+  font-weight: 600;
+}

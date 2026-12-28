@@ -1,0 +1,213 @@
+/* 사이트 화면 위에 놓이는 계정 저장, 계정 고르기 띠 */
+
+.account-bar {
+  display: flex;
+  align-items: center;
+  flex: none;
+  gap: 12px;
+  min-height: 52px;
+  padding: 8px 14px 8px 24px;
+  background: light-dark(#eaf2fe, #1d2b40);
+  border-bottom: 1px solid light-dark(#c5d3e8, #324866);
+}
+
+.account-bar > .icon {
+  color: var(--navy);
+}
+
+.account-bar > strong {
+  flex: none;
+}
+
+.account-bar > p {
+  display: flex;
+  align-items: baseline;
+  flex: 1;
+  gap: 10px;
+  min-width: 0;
+}
+
+.account-bar > p strong {
+  flex: none;
+}
+
+.account-bar > p span {
+  color: light-dark(#4a5f82, #a9bad3);
+  font-size: 13px;
+}
+
+.account-bar button:not(.icon-button) {
+  flex: none;
+  min-width: 64px;
+  max-width: 220px;
+  height: 32px;
+  padding: 0 14px;
+  border: 1px solid light-dark(#c3cbd6, #46515f);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.account-bar button:not(.icon-button):hover {
+  background: var(--hover);
+}
+
+.account-bar button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.account-bar button.primary:hover {
+  background: var(--accent-strong);
+}
+
+.account-choices {
+  display: flex;
+  flex: 1;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-width: 0;
+  max-height: 120px;
+  overflow-y: auto;
+}
+
+.account-choices button > span {
+  display: block;
+}
+
+/* 계정 관리 창 */
+
+.dialog-accounts {
+  width: 480px;
+}
+
+.accounts {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.account {
+  margin-bottom: 8px;
+  padding: 12px 14px 8px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.account-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account-who {
+  flex: 1;
+  min-width: 0;
+}
+
+.account-who strong,
+.account-who span {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-who span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.account-fill {
+  flex: none;
+  height: 30px;
+  padding: 0 16px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  color: var(--accent-ink);
+  font-weight: 600;
+}
+
+.account-fill:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.account-actions {
+  display: flex;
+  gap: 2px;
+  margin: 6px -6px 0;
+}
+
+.account-actions button {
+  height: 26px;
+  padding: 0 6px;
+  border-radius: 5px;
+  color: light-dark(#3b475a, #cbd3de);
+  font-size: 13px;
+}
+
+.account-actions button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.account-actions .remove {
+  margin-left: auto;
+  color: light-dark(#b3261e, #ff9d94);
+}
+
+.account-actions .done {
+  color: light-dark(#17653a, #86d6a6);
+  font-weight: 600;
+}
+
+.account-note {
+  margin: 2px 0 10px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: light-dark(#e8f5ed, #1b2d23);
+  color: light-dark(#17653a, #86d6a6);
+  font-size: 13px;
+}
+
+.account-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  height: 36px;
+  border: 1px dashed var(--field-line);
+  border-radius: 10px;
+  font-weight: 600;
+}
+
+.account-add:hover {
+  background: var(--hover);
+}
+
+.account-empty {
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px dashed light-dark(#b9c4d3, #46515f);
+  border-radius: 8px;
+  text-align: center;
+  word-break: keep-all;
+}
+
+.account-empty strong,
+.account-empty span {
+  display: block;
+}
+
+.account-empty span {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.field-hint {
+  margin-top: 4px;
+  color: var(--muted);
+  font-size: 13px;
+  word-break: keep-all;
+}

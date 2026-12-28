@@ -1,0 +1,19 @@
+/* 글꼴과 여러 화면이 함께 쓰는 값. */
+
+@font-face {
+  font-family: Pretendard;
+  src: url('./assets/PretendardVariable.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+:root {
+  /* 입력칸과 고르는 버튼의 바탕. */
+  --well: light-dark(#f0f2f5, #2a313a);
+  /* 주요 버튼과 켜진 스위치. */
+  --accent: light-dark(#1f5fbf, #2f6fd0);
+  --accent-strong: light-dark(#184d9c, #2861b8);
+  /* 글자에 쓰는 강조색. */
+  --accent-ink: light-dark(#1f5fbf, #8bb8f8);
+  /* 탭 줄과 주소 줄의 높이. .shell의 두 줄을 더한 값이다. */
+  --chrome: 92px;
+}

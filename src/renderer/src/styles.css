@@ -1,0 +1,754 @@
+:root {
+  --ink: light-dark(#182230, #e4e8ee);
+  --navy: light-dark(#1f3a5f, #a9c6ee);
+  --muted: light-dark(#566275, #a0abba);
+  --line: light-dark(#dfe3e9, #303842);
+  --field-line: light-dark(#8c97a8, #667385);
+  --surface: light-dark(#ffffff, #1f252c);
+  --side: light-dark(#f4f6f8, #181d23);
+  --strip: light-dark(#eceff3, #12161b);
+  --hover: light-dark(rgb(24 34 48 / 6%), rgb(255 255 255 / 8%));
+  --focus: light-dark(#1d63c4, #77abf5);
+  /* 움직임. shared/motion.ts와 맞춘다. */
+  --ease: cubic-bezier(0.165, 0.84, 0.44, 1);
+  --quick: 120ms;
+  --rise: 8px;
+  --shrink: 0.97;
+  --pop: 0.6;
+  /* 밝기는 main이 정한다(main/theme.ts). light-dark()의 두 색 가운데 하나를 쓴다. */
+  color-scheme: light dark;
+  font: 14px/1.45 Pretendard, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  color: var(--ink);
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body,
+h1,
+h2,
+h3,
+p,
+fieldset {
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  overflow: hidden;
+}
+
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  border: 0;
+  background: none;
+  padding: 0;
+  cursor: pointer;
+}
+
+button:disabled {
+  cursor: default;
+}
+
+::selection {
+  background: light-dark(#c9dcf6, #2f4f7d);
+}
+
+input {
+  caret-color: var(--navy);
+}
+
+button,
+.site-entry,
+.address,
+.segment,
+.choice {
+  transition:
+    background-color var(--quick),
+    border-color var(--quick),
+    color var(--quick),
+    opacity var(--quick),
+    transform var(--quick) var(--ease);
+}
+
+/* 누른 것을 바로 알린다. 버튼 자체가 아니라 안의 그림을 줄여 누르는 자리는 그대로 둔다. */
+.icon-button:active:not(:disabled) .icon,
+.site-open:active .site-icon {
+  transform: scale(0.88);
+}
+
+.icon,
+.site-icon {
+  transition: transform var(--quick) var(--ease);
+}
+
+@keyframes fade-in {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise));
+  }
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: scale(var(--shrink));
+  }
+}
+
+:focus-visible {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.icon {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* 스크롤 막대. 화살표 없이 얇게 두고, 가리킬 때 진해진다. */
+.list::-webkit-scrollbar,
+.home-body::-webkit-scrollbar,
+.dialog-body::-webkit-scrollbar,
+.palette ul::-webkit-scrollbar,
+.import-list::-webkit-scrollbar {
+  width: 10px;
+}
+
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: 5px;
+  background: light-dark(#c3cad4, #4a5563) content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background-color: light-dark(#929cab, #6b7787);
+}
+
+.ellipsis {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.icon-button:disabled {
+  color: light-dark(#a9b3c3, #566170);
+}
+
+/* 앱 화면을 그리지 못했을 때. 창 버튼과 사이트 화면을 피해 주소 줄의 자리에 둔다. */
+.app-error {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  height: 46px;
+  margin-top: 46px;
+  padding: 0 16px;
+}
+
+/* 창 틀 */
+
+.shell {
+  display: grid;
+  grid-template: 46px 46px minmax(0, 1fr) / auto minmax(0, 1fr);
+  height: 100%;
+  /* 목록을 접을 때 사이트 화면이 따라오는 동안 드러나는 자리. */
+  background: var(--side);
+}
+
+.tab-bar {
+  grid-column: 1 / -1;
+  background: var(--strip);
+  app-region: drag;
+}
+
+/* 오른쪽 끝에는 Windows의 창 버튼이 놓인다. */
+.tabs {
+  display: flex;
+  width: calc(env(titlebar-area-width, 100vw) - 40px);
+  height: 100%;
+  gap: 2px;
+  /* 최대화하면 창 위에 여백이 없어, 탭이 화면 끝에 붙어 보이지 않게 내린다. */
+  padding: 12px 0 0 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.tab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  flex: 0 1 213px;
+  min-width: 120px;
+  padding-right: 6px;
+  border-radius: 9px 9px 0 0;
+  transition: background-color var(--quick);
+  animation: rise-in 180ms var(--ease);
+  app-region: no-drag;
+}
+
+.tab-home {
+  flex: 0 0 82px;
+  min-width: 82px;
+}
+
+.tab-add {
+  /* 탭이 넘쳐 가로로 밀려도 끝에 보인다. */
+  position: sticky;
+  right: 0;
+  background: var(--strip);
+  display: grid;
+  place-items: center;
+  align-self: center;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  margin-left: 4px;
+  border-radius: 6px;
+  app-region: no-drag;
+}
+
+.tab-add:hover {
+  background: light-dark(#dfe4ea, #252b33);
+}
+
+.tab[data-active='true'] {
+  background: var(--surface);
+  font-weight: 600;
+}
+
+.tab:not([data-active='true']):hover {
+  background: light-dark(#dfe4ea, #252b33);
+}
+
+.tab-open {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding-left: 12px;
+  border-radius: 8px;
+}
+
+/* 프로젝트 이름. 탭의 윗테두리에 걸친다. */
+.tab-group {
+  position: absolute;
+  top: -8px;
+  left: 11px;
+  max-width: calc(100% - 22px);
+  height: 15px;
+  padding: 0 6px;
+  background: var(--surface);
+  border: 1px solid light-dark(#c9d1dc, #3b4551);
+  border-radius: 8px;
+  color: var(--muted);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 13px;
+}
+
+.tab-open:has(.tab-group) {
+  padding-top: 3px;
+}
+
+.tab-open:focus-visible {
+  outline-offset: -3px;
+}
+
+.tab-close {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  border-radius: 5px;
+}
+
+.tab-close:hover {
+  background: light-dark(rgb(24 34 48 / 12%), rgb(255 255 255 / 14%));
+}
+
+.tab-close .icon {
+  width: 14px;
+  height: 14px;
+}
+
+/* 사이트가 주는 그림은 색 바탕 없이 그대로 보여 준다. */
+img.site-icon {
+  animation: fade-in 200ms;
+  background: none;
+  object-fit: contain;
+}
+
+.tab .site-icon {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
+  font-size: 11px;
+}
+
+.toolbar {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 10px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.tools {
+  display: flex;
+  flex: none;
+  gap: 4px;
+}
+
+.tool-right {
+  display: flex;
+  flex: none;
+  gap: 2px;
+}
+
+.tool-right .icon-button:is([aria-expanded='true'], [aria-pressed='true']) {
+  background: light-dark(#dbe5f2, #2b3d56);
+}
+
+.address {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--well);
+  border: 1px solid transparent;
+  border-radius: 9px;
+}
+
+.address:focus-within {
+  background: var(--surface);
+  border-color: var(--focus);
+}
+
+.address input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: light-dark(#3b475a, #cbd3de);
+  text-overflow: ellipsis;
+}
+
+.address > .icon {
+  color: var(--muted);
+}
+
+.insecure {
+  flex: none;
+  color: light-dark(#8a4b00, #f0b56a);
+  font-size: 12px;
+}
+
+.address[data-loading='true'] {
+  background: linear-gradient(90deg, transparent, light-dark(#cfe0f7, #3b6cb0), transparent) 0 100% / 40% 2px no-repeat
+    var(--surface);
+  animation: loading 1.2s linear infinite;
+}
+
+@keyframes loading {
+  from {
+    background-position: -70% 100%;
+  }
+  to {
+    background-position: 170% 100%;
+  }
+}
+
+.workspace {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+main {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  background: var(--surface);
+}
+
+.site-snapshot {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top left;
+}
+
+/* 나란히 보기 */
+.split {
+  position: absolute;
+  inset: 0;
+  display: grid;
+}
+
+.pane {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+/* 자리를 main에서 재므로 위치 기준을 만들지 않는다. */
+.pane-body {
+  flex: 1;
+  min-height: 0;
+}
+
+.pane-body > .site-snapshot {
+  position: static;
+}
+
+.pane-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 8px;
+  height: 40px;
+  padding: 0 8px 0 14px;
+  background: var(--side);
+  border-bottom: 1px solid var(--line);
+}
+
+.pane-head[data-active='true']:not(.prod-banner) {
+  background: var(--surface);
+}
+
+.pane-name {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  min-width: 0;
+  gap: 8px;
+  height: 100%;
+  text-align: left;
+}
+
+.pane-head[data-active='true'] .pane-name {
+  font-weight: 700;
+}
+
+.pane-warning {
+  font-weight: 400;
+}
+
+.pane-keep {
+  flex: none;
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.pane-head.prod-banner .pane-name {
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+.pane-head.prod-banner .pane-keep {
+  color: inherit;
+}
+
+.pane-keep:hover {
+  background: var(--hover);
+}
+
+.split-divider {
+  background: var(--strip);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+.split-divider:hover {
+  background: var(--line);
+}
+
+.prod-banner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 16px;
+  min-height: 40px;
+  padding: 5px 12px 5px 18px;
+  background: #c4342b;
+  color: #fff;
+  font-weight: 600;
+}
+
+.prod-banner button {
+  flex: none;
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid rgb(255 255 255 / 65%);
+  border-radius: 7px;
+}
+
+/* 진한 바탕에서는 파란 초점 테두리가 묻힌다. */
+.prod-banner button:focus-visible {
+  outline-color: #fff;
+}
+
+.prod-banner button:hover {
+  background: rgb(255 255 255 / 16%);
+}
+
+.zoom-chip {
+  flex: none;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--accent-ink);
+  font-size: 12px;
+}
+
+.find-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  padding: 0 12px 0 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--line);
+}
+
+.find-bar input {
+  flex: 0 1 280px;
+  min-width: 120px;
+  height: 30px;
+  margin-left: 6px;
+  padding: 0 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  outline: 0;
+  background: var(--well);
+}
+
+.find-bar input:focus {
+  border-color: var(--focus);
+  background: var(--surface);
+}
+
+.find-bar [role='status'] {
+  min-width: 64px;
+  margin-right: auto;
+  padding-left: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.find-previous .icon {
+  transform: rotate(-90deg);
+}
+
+.find-next .icon {
+  transform: rotate(90deg);
+}
+
+.notice {
+  display: flex;
+  align-items: flex-start;
+  gap: 12px;
+  flex: none;
+  max-height: 40%;
+  overflow-y: auto;
+  padding: 8px 12px 8px 24px;
+  background: light-dark(#fff6de, #3a3018);
+  border-bottom: 1px solid light-dark(#ecd9a4, #5c4c22);
+  color: light-dark(#5b4300, #f1dca4);
+}
+
+.notice > div {
+  flex: 1;
+  min-width: 0;
+  padding: 6px 0;
+  overflow-wrap: anywhere;
+}
+
+/* 환경과 아이콘 색 */
+
+.env-dev {
+  --env-ink: light-dark(#17653a, #86d6a6);
+  --env-fill: light-dark(#dcefe3, #1f3f2d);
+  --env-tint: light-dark(#e8f4ec, #1b2d23);
+}
+
+.env-prod {
+  --env-ink: light-dark(#a3211a, #ffa79f);
+  --env-fill: light-dark(#f8dcda, #532522);
+  --env-tint: light-dark(#fbeceb, #352020);
+}
+
+.env-common {
+  --env-ink: light-dark(#46536a, #b7c2d2);
+  --env-fill: light-dark(#e6e9ee, #2d343e);
+  --env-tint: light-dark(#eceff3, #12161b);
+}
+
+.env-badge {
+  flex: none;
+  padding: 1px 9px;
+  border-radius: 999px;
+  background: var(--env-fill);
+  color: var(--env-ink);
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* 개발과 운영 탭은 뱃지 대신 탭의 색으로 알린다. */
+.tab.env-dev[data-active],
+.tab.env-prod[data-active] {
+  background: color-mix(in srgb, var(--env-fill) 62%, var(--strip));
+}
+
+.tab.env-dev .tab-group,
+.tab.env-prod .tab-group {
+  border-color: color-mix(in srgb, var(--env-ink) 40%, var(--surface));
+  color: var(--env-ink);
+}
+
+.tab.env-dev[data-active='true'],
+.tab.env-prod[data-active='true'] {
+  background: var(--env-fill);
+  box-shadow: inset 0 0 0 1.5px var(--env-ink);
+}
+
+.tab.env-dev[data-active='false']:hover,
+.tab.env-prod[data-active='false']:hover {
+  background: var(--env-fill);
+}
+
+/* 주소 줄에서는 시안처럼 색 점을 글자 앞에 둔다. */
+.address .env-badge::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.color-navy {
+  --tile: light-dark(#1f3a5f, #3d6296);
+}
+.color-blue {
+  --tile: #1f67c6;
+}
+.color-teal {
+  --tile: #127a88;
+}
+.color-green {
+  --tile: #23804b;
+}
+.color-orange {
+  --tile: #b85505;
+}
+.color-purple {
+  --tile: #7d42bd;
+}
+.color-red {
+  --tile: #c43431;
+}
+.color-gray {
+  --tile: #667184;
+}
+
+.site-icon {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 5px;
+  background: var(--tile);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+/* 움직임을 줄인 PC에서는 자리와 크기는 그대로 두고 옅어짐만 남긴다. */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --rise: 0px;
+    --shrink: 1;
+    --pop: 1;
+  }
+
+  .icon-button:active:not(:disabled) .icon,
+  .site-open:active .site-icon {
+    transform: none;
+  }
+
+  .address[data-loading='true'] {
+    animation: none;
+  }
+}

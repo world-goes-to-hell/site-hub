@@ -1,0 +1,82 @@
+import { useId } from 'react'
+import { type HomeModel, type ProjectGroup } from '../home-model'
+import { EnvBadge, SiteIcon } from './labels'
+import { SiteEntry, type SiteActions } from './SiteEntry'
+
+interface HomeProps {
+  readonly model: HomeModel
+  readonly actions: SiteActions
+  onAdd(): void
+}
+
+function ProjectCard({ project, actions }: { project: ProjectGroup; actions: SiteActions }) {
+  const id = useId()
+  return (
+    <section className="project-card" aria-labelledby={id}>
+      <h3 id={id}>{project.name}</h3>
+      <div className="env-columns">
+        {project.rows.map(({ env, sites }) => (
+          <div key={env} className={`env-column env-${env}`}>
+            <EnvBadge env={env} />
+            <div className="env-sites">
+              {sites.map((site) => (
+                <SiteEntry key={site.id} className="home-row" site={site} peers={sites} actions={actions}>
+                  <SiteIcon site={site} />
+                  <span className="ellipsis">{site.name}</span>
+                </SiteEntry>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function EmptyHome({ onAdd }: { onAdd(): void }) {
+  return (
+    <div className="home-empty">
+      <h2>아직 등록한 사이트가 없습니다</h2>
+      <p>자주 쓰는 사이트를 추가하면 여기에서 바로 열 수 있습니다. 로그인은 사이트마다 따로 유지됩니다.</p>
+      <button type="button" className="primary" onClick={onAdd}>
+        첫 사이트 추가
+      </button>
+    </div>
+  )
+}
+
+export function Home({ model, actions, onAdd }: HomeProps) {
+  const { common, projects } = model
+  return (
+    <div className="home">
+      {/* 화면 이름은 탭에 보이므로 화면 낭독기에만 알린다. */}
+      <h1 className="visually-hidden">홈</h1>
+      <div className="home-body">
+        {common.length === 0 && projects.length === 0 && <EmptyHome onAdd={onAdd} />}
+        {common.length > 0 && (
+          <section>
+            <h2>공통 업무</h2>
+            <div className="common-grid">
+              {common.map((site) => (
+                <SiteEntry key={site.id} className="card" site={site} peers={common} actions={actions}>
+                  <SiteIcon site={site} />
+                  <span className="ellipsis">{site.name}</span>
+                </SiteEntry>
+              ))}
+            </div>
+          </section>
+        )}
+        {projects.length > 0 && (
+          <section>
+            <h2>프로젝트</h2>
+            <div className="project-grid">
+              {projects.map((project) => (
+                <ProjectCard key={project.name} project={project} actions={actions} />
+              ))}
+            </div>
+          </section>
+        )}
+      </div>
+    </div>
+  )
+}

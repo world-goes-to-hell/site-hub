@@ -1,0 +1,219 @@
+/* 창 틀의 머리 높이와 여백은 shared/chat.ts와 맞춘다. */
+@font-face {
+  font-family: Pretendard;
+  src: url('../assets/PretendardVariable.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  font-family: Pretendard, 'Segoe UI', 'Malgun Gothic', sans-serif;
+  user-select: none;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+#fab {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  background: #22405f;
+  color: #fff;
+  transition: background-color 120ms;
+  touch-action: none;
+}
+
+:focus-visible {
+  outline: 2px solid light-dark(#1d63c4, #77abf5);
+  outline-offset: -3px;
+}
+
+#fab:focus-visible {
+  outline-color: #fff;
+  outline-offset: -5px;
+  border-radius: 50%;
+}
+
+#fab.moving {
+  cursor: grabbing;
+}
+
+#fab:hover {
+  background: #2c507a;
+}
+
+#fab svg {
+  width: 28px;
+  height: 28px;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  /* 두 그림을 겹쳐 두고 돌리며 바꾼다. */
+  position: absolute;
+  transition:
+    transform 200ms cubic-bezier(0.165, 0.84, 0.44, 1),
+    opacity 140ms;
+}
+
+#fab .close-mark,
+#fab.open svg {
+  opacity: 0;
+  transform: rotate(-60deg) scale(0.7);
+}
+
+#fab.open .close-mark {
+  opacity: 1;
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #fab svg {
+    transition: opacity 140ms;
+  }
+}
+
+.badge {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  min-width: 18px;
+  height: 18px;
+  border-radius: 9px;
+  background: #d3362b;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 18px;
+  animation: badge-in 200ms cubic-bezier(0.165, 0.84, 0.44, 1);
+}
+
+@keyframes badge-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.badge.failed {
+  background: #8a96a5;
+}
+
+#frame {
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  border: 1px solid light-dark(#cdd5df, #3b4551);
+  border-radius: 12px;
+  background: light-dark(#f4f6f8, #181d23);
+  color: light-dark(#22405f, #c3d5ec);
+}
+
+#frame header {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 42px;
+  padding: 0 8px 0 14px;
+  font-size: 14px;
+}
+
+#frame strong {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#frame header button {
+  border-radius: 8px;
+  background: none;
+  color: light-dark(#52606f, #a9b4c2);
+  font-size: 12px;
+  padding: 6px 8px;
+  transition: background-color 120ms;
+}
+
+#frame header button:hover {
+  background: light-dark(rgb(24 34 48 / 7%), rgb(255 255 255 / 9%));
+}
+
+#frame #close {
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+}
+
+#close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.4;
+  stroke-linecap: round;
+}
+
+/* 채팅 화면이 가리지 않는 여백에 놓는다. 버튼 쪽 모서리는 고정이라 그 반대쪽에 둔다. -1px은 테두리 선이다. */
+.edge {
+  position: absolute;
+  inset: -1px;
+  touch-action: none;
+}
+
+.edge[data-edge='width'] {
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.edge[data-edge='height'] {
+  height: 6px;
+  cursor: ns-resize;
+}
+
+.edge[data-edge='corner'] {
+  width: 16px;
+  height: 16px;
+  cursor: nwse-resize;
+}
+
+#frame[data-x='left'] .edge:not([data-edge='height']) {
+  left: auto;
+}
+
+#frame[data-y='top'] .edge:not([data-edge='width']) {
+  top: auto;
+}
+
+#frame:is([data-x='left'][data-y='bottom'], [data-x='right'][data-y='top'])
+  .edge[data-edge='corner'] {
+  cursor: nesw-resize;
+}
+
+#swirl {
+  display: block;
+}
+
+#frame p {
+  margin: 24px 20px;
+  font-size: 13px;
+  word-break: keep-all;
+}

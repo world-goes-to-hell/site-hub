@@ -1,0 +1,531 @@
+/* 나타남과 사라짐. 사이트 화면이 물러난 뒤에 움직여야 처음부터 보인다. */
+
+.dialog,
+.palette {
+  animation: surface-in 200ms var(--ease) both;
+}
+
+.dialog::backdrop,
+.palette::backdrop {
+  animation: fade-in 160ms both;
+}
+
+.menu {
+  transform-origin: top left;
+  animation: pop-in 140ms var(--ease) both;
+}
+
+.shell[data-covered='false'] :is(.dialog, .palette, .menu),
+.shell[data-covered='false'] :is(.dialog, .palette)::backdrop {
+  animation-play-state: paused;
+}
+
+@keyframes surface-in {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise)) scale(var(--shrink));
+  }
+}
+
+.exit-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  pointer-events: none;
+}
+
+.exit-layer *,
+.exit-layer img.site-icon {
+  animation: none;
+}
+
+.exit-scrim::before {
+  content: '';
+  position: absolute;
+  inset: var(--chrome) 0 0;
+  background: rgb(23 33 47 / 42%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .dialog .switch-row input::before {
+    transition: background-color 160ms;
+  }
+}
+
+/* 메뉴 */
+
+.menu-layer {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  app-region: no-drag;
+}
+
+.menu {
+  position: absolute;
+  min-width: 168px;
+  padding: 5px;
+  background: var(--surface);
+  border: 1px solid light-dark(#d3d9e1, #3b4551);
+  border-radius: 10px;
+  box-shadow: 0 10px 28px rgb(23 33 47 / 16%);
+}
+
+.menu button {
+  display: block;
+  width: 100%;
+  padding: 7px 11px;
+  border-radius: 6px;
+  text-align: left;
+}
+
+.menu button:hover:not(:disabled),
+.menu button:focus-visible {
+  background: var(--hover);
+}
+
+.menu button:disabled {
+  color: light-dark(#8b96a8, #6f7b8b);
+}
+
+.menu button.danger {
+  color: light-dark(#b3261e, #ff9d94);
+}
+
+/* 대화상자 */
+
+legend {
+  padding: 0;
+}
+
+.dialog {
+  width: 440px;
+  background: var(--surface);
+  max-height: calc(100vh - 32px);
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  color: inherit;
+  box-shadow: 0 20px 56px rgb(23 33 47 / 26%);
+}
+
+.dialog::backdrop {
+  /* 시안처럼 탭과 주소 줄은 어둡게 하지 않는다. */
+  top: var(--chrome);
+  background: rgb(23 33 47 / 42%);
+}
+
+.dialog form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 32px);
+}
+
+.dialog header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex: none;
+  gap: 12px;
+  padding: 18px 18px 8px 24px;
+}
+
+.dialog h2 {
+  word-break: keep-all;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 18px;
+}
+
+.dialog-body {
+  flex: 1;
+  min-height: 0;
+  padding: 4px 24px 14px;
+  overflow-y: auto;
+}
+
+.dialog-error {
+  flex: none;
+  padding: 9px 24px;
+  background: light-dark(#fdecea, #3c2120);
+  color: light-dark(#a3211a, #ffa79f);
+}
+
+.dialog footer {
+  display: flex;
+  justify-content: flex-end;
+  flex: none;
+  gap: 8px;
+  padding: 10px 24px 20px;
+}
+
+.dialog footer button,
+.primary {
+  min-width: 56px;
+  height: 36px;
+  padding: 0 14px;
+  border: 1px solid light-dark(#c3cbd6, #46515f);
+  border-radius: 8px;
+  font-weight: 500;
+}
+
+.dialog footer button:hover:not(:disabled) {
+  background: var(--hover);
+}
+
+.dialog footer .primary,
+.home-empty .primary,
+.app-error .primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+}
+
+.dialog footer .danger {
+  border-color: #b3261e;
+  background: #b3261e;
+  color: #fff;
+  font-weight: 600;
+}
+
+.dialog footer .primary:hover:not(:disabled),
+.home-empty .primary:hover,
+.app-error .primary:hover {
+  background: var(--accent-strong);
+}
+
+.dialog footer .danger:hover:not(:disabled) {
+  background: #951c15;
+}
+
+.dialog footer button:disabled {
+  opacity: 0.55;
+}
+
+.site-target {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--side);
+}
+
+.site-target > div {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.site-target div span {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.field {
+  display: block;
+  min-width: 0;
+  margin-bottom: 12px;
+}
+
+.field > label,
+.field > legend {
+  display: block;
+  margin-bottom: 5px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.field > input,
+.field > select {
+  width: 100%;
+  height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--field-line);
+  border-radius: 8px;
+  background: var(--surface);
+}
+
+.field > select {
+  text-overflow: ellipsis;
+}
+
+.field > select + input {
+  margin-top: 6px;
+}
+
+.field ::placeholder {
+  color: light-dark(#6b778c, #98a4b5);
+}
+
+.field-pair {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.segments {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  padding: 3px;
+  border-radius: 9px;
+  background: var(--well);
+}
+
+.segment {
+  position: relative;
+  display: grid;
+  place-items: center;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--env-ink);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.segment:has(:checked) {
+  background: var(--env-fill);
+  box-shadow: inset 0 0 0 1px currentcolor;
+}
+
+.segment input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.segment:has(:focus-visible) {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+
+.switch-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  height: 32px;
+  cursor: pointer;
+}
+
+.switch-row input {
+  transition:
+    background-color 160ms,
+    border-color 160ms;
+  appearance: none;
+  position: relative;
+  width: 36px;
+  height: 20px;
+  margin: 0;
+  border: 1px solid light-dark(#6b778c, #98a4b5);
+  border-radius: 999px;
+  cursor: pointer;
+}
+
+.switch-row input::before {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: light-dark(#6b778c, #98a4b5);
+  transition:
+    transform 160ms var(--ease),
+    background-color 160ms;
+}
+
+.switch-row input:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.switch-row input:checked::before {
+  background: #fff;
+  transform: translateX(16px);
+}
+
+.color-row {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 9px;
+  height: 34px;
+}
+
+.color-row legend {
+  float: left;
+  margin-right: auto;
+}
+
+.swatch {
+  appearance: none;
+  width: 21px;
+  height: 21px;
+  margin: 0;
+  border-radius: 50%;
+  background: var(--tile);
+  cursor: pointer;
+}
+
+.swatch:checked {
+  box-shadow:
+    0 0 0 2px var(--surface),
+    0 0 0 4px var(--tile);
+}
+
+.swatch:checked::before {
+  content: '';
+  display: block;
+  width: 5px;
+  height: 10px;
+  margin: 4px auto 0;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.swatch:focus-visible {
+  outline-offset: 5px;
+}
+
+.dialog-confirm p {
+  margin-bottom: 12px;
+  word-break: keep-all;
+}
+
+.dialog-confirm .origin-change {
+  overflow-wrap: anywhere;
+  word-break: normal;
+  color: var(--muted);
+}
+
+.origin-change strong {
+  color: var(--ink);
+}
+
+.choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 8px;
+  padding: 10px 12px;
+  border: 1px solid light-dark(#ccd5e2, #46515f);
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.choice:has(:checked) {
+  border-color: var(--accent);
+  background: light-dark(#f0f5fc, #22324a);
+}
+
+.choice input {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  margin: 2px 0 0;
+  accent-color: var(--accent);
+}
+
+.choice small {
+  display: block;
+  color: var(--muted);
+  font-size: 13px;
+  word-break: keep-all;
+}
+
+/* 검색 창 */
+
+.palette {
+  width: min(600px, calc(100vw - 32px));
+  max-height: calc(100vh - 140px);
+  margin-top: 100px;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-radius: 14px;
+  color: inherit;
+  box-shadow: 0 20px 56px rgb(23 33 47 / 26%);
+}
+
+.palette::backdrop {
+  top: var(--chrome);
+  background: rgb(23 33 47 / 42%);
+}
+
+.palette form {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100vh - 140px);
+}
+
+.palette-input {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex: none;
+  padding: 0 16px;
+  border-bottom: 1px solid var(--line);
+}
+
+.palette-input input {
+  flex: 1;
+  min-width: 0;
+  height: 52px;
+  font-size: 16px;
+  border: 0;
+  outline: 0;
+  background: none;
+}
+
+.palette ul {
+  min-height: 0;
+  margin: 0;
+  padding: 6px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.palette ul:empty {
+  display: none;
+}
+
+.palette li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 40px;
+  padding: 0 11px;
+  border-radius: 8px;
+  cursor: pointer;
+}
+
+.palette li:hover {
+  background: var(--side);
+}
+
+.palette li[aria-selected='true'] {
+  background: var(--hover);
+}
+
+.palette-name {
+  flex: 0 1 auto;
+  white-space: nowrap;
+}
+
+.palette-url {
+  flex: 1;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.palette-empty {
+  padding: 14px 16px;
+  color: var(--muted);
+}

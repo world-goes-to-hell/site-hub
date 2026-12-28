@@ -1,0 +1,45 @@
+/* 알림 모아 보기 */
+
+.notification-help {
+  color: var(--muted);
+  font-size: 13px;
+  word-break: keep-all;
+}
+
+.notifications {
+  max-height: 360px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.notifications li + li {
+  border-top: 1px solid var(--line);
+}
+
+.notifications button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 10px 6px;
+  text-align: left;
+}
+
+.notifications button:hover {
+  background: var(--hover);
+}
+
+.notification-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.notifications time {
+  color: var(--muted);
+  font-size: 13px;
+}
