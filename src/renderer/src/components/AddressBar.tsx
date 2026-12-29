@@ -124,7 +124,7 @@ function CurrentAddress(props: CurrentAddressProps) {
         {...inputProps}
         autoFocus={focus}
         aria-label={tab ? '현재 주소' : '사이트 검색 또는 주소 입력'}
-        placeholder="사이트 검색 또는 주소 입력  Ctrl+K"
+        placeholder="사이트 이름, 검색어 또는 주소 입력  Ctrl+K"
         title={tab?.url}
         autoComplete="off"
         spellCheck={false}

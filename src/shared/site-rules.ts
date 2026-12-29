@@ -110,6 +110,11 @@ export function resolveAddressInput(
   return resolveBareAddress(input, scope)
 }
 
+/** 주소가 아닌 글자를 웹에서 찾는 주소. */
+export function webSearchUrl(query: string): string {
+  return `https://www.google.com/search?${new URLSearchParams({ q: query.trim() })}`
+}
+
 /** from 환경의 siteId와 같은 프로젝트인 to 환경의 사이트. 이름이 같은 것이 하나면 그것이다. */
 function counterpartOf(
   siteId: string,

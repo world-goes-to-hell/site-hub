@@ -4,7 +4,8 @@ import {
   findProdCounterpart,
   isOriginChange,
   resolveAddressInput,
-  validateSiteInput
+  validateSiteInput,
+  webSearchUrl
 } from './site-rules'
 import { testSite } from './test-site'
 import type { SiteInput } from './types'
@@ -158,6 +159,15 @@ describe('resolveAddressInput', () => {
     ]) {
       expect(resolveAddressInput(bad, []).kind).toBe('reject')
     }
+  })
+})
+
+describe('webSearchUrl', () => {
+  it('검색어를 다른 값과 섞이지 않게 넣는다', () => {
+    const url = new URL(webSearchUrl(' 네이버 a&b=c #1 '))
+    expect(url.origin + url.pathname).toBe('https://www.google.com/search')
+    expect([...url.searchParams]).toEqual([['q', '네이버 a&b=c #1']])
+    expect(url.hash).toBe('')
   })
 })
 

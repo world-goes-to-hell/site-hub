@@ -117,7 +117,6 @@ test('주소창 입력은 등록 사이트 탭이나 로그인이 분리된 임�
   expect(await submit(`${fixture.url}/aaa/x`)).toEqual({ ok: true, value: null })
   expect(await submit(`${fixture.url}/other/`)).toEqual({ ok: true, value: null })
   expect((await submit('javascript:alert(1)')).ok).toBe(false)
-  expect((await submit('회의실 예약')).ok).toBe(false)
   const { tabs, activeTabId } = await state()
   expect(tabs.map((tab) => tab.siteId)).toEqual(['a', null])
   expect(tabs[1]).toMatchObject({ id: activeTabId, insecure: true, screenEnv: 'common' })

@@ -9,7 +9,7 @@ import {
   type TabDragStep,
   type UpdateSiteOptions
 } from '../shared/ipc-shell'
-import { resolveAddressInput } from '../shared/site-rules'
+import { resolveAddressInput, webSearchUrl } from '../shared/site-rules'
 import type { SplitTarget } from '../shared/split-view'
 import { isTheme, type Theme } from '../shared/theme'
 import type { ImportTarget, Result, Site, SiteInput } from '../shared/types'
@@ -169,7 +169,8 @@ function isFromShell(event: IpcMainInvokeEvent, window: BrowserWindow): boolean 
   return event.senderFrame !== null && event.senderFrame === window.webContents.mainFrame
 }
 
-function submitAddress(input: string, { service, views, sites }: ShellIpcDeps): Result<null> {
+function submitAddress(input: string, deps: ShellIpcDeps): Result<null> {
+  const { service, views, sites } = deps
   const target = resolveAddressInput(input, sites(), views.activeTab()?.siteId ?? undefined)
   switch (target.kind) {
     case 'site':
@@ -180,7 +181,7 @@ function submitAddress(input: string, { service, views, sites }: ShellIpcDeps): 
       views.enterTemp(target.url)
       return { ok: true, value: null }
     case 'search':
-      return { ok: false, reason: '주소가 아닙니다. 사이트 이름은 검색에서 찾으세요.' }
+      return submitAddress(webSearchUrl(target.query), deps)
     case 'reject':
       return { ok: false, reason: '열 수 없는 주소입니다.' }
   }

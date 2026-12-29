@@ -74,6 +74,15 @@ function ItemContent({ item }: { readonly item: PaletteItem }) {
       </>
     )
   }
+  if (item.kind === 'web') {
+    return (
+      <>
+        <Icon name="search" />
+        <span className="palette-name">웹에서 검색</span>
+        <span className="palette-url ellipsis">{item.text}</span>
+      </>
+    )
+  }
   const { site } = item
   if (item.kind === 'screen') {
     return (
@@ -104,7 +113,7 @@ interface ResultListProps {
 
 function itemKey(item: PaletteItem): string {
   if (item.kind === 'site') return item.site.id
-  return item.kind === 'screen' ? `screen-${item.screen.id}` : 'address'
+  return item.kind === 'screen' ? `screen-${item.screen.id}` : item.kind
 }
 
 function ResultList({ id, items, selected, onChoose }: ResultListProps) {
@@ -173,7 +182,7 @@ export function SearchPalette(props: SearchPaletteProps) {
             aria-expanded={items.length > 0}
             aria-controls={listId}
             aria-activedescendant={items.length > 0 ? `${listId}-${selected}` : undefined}
-            placeholder="사이트 검색 또는 주소 입력"
+            placeholder="사이트 이름, 검색어 또는 주소 입력"
             autoComplete="off"
             spellCheck={false}
             value={query}

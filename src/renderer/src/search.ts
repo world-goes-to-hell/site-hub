@@ -7,6 +7,8 @@ export type PaletteItem =
   | { readonly kind: 'site'; readonly site: Site }
   | { readonly kind: 'screen'; readonly screen: Screen; readonly site: Site }
   | { readonly kind: 'address'; readonly text: string; readonly url: string }
+  /** 웹에서 찾는다. */
+  | { readonly kind: 'web'; readonly text: string }
 
 const EXPLICIT_WEB = /^https?:/i
 
@@ -48,7 +50,7 @@ function searchScreens(
 
 /**
  * 검색 창에 보여 줄 항목. 저장한 화면은 사이트 뒤에 둔다. 입력이 주소면 그 주소 열기를 함께 보여 준다.
- * http(s)로 시작하면 맨 앞에, 아니면 등록한 사이트 뒤에 둔다.
+ * http(s)로 시작하면 맨 앞에, 아니면 등록한 사이트 뒤에 둔다. 주소가 아니면 끝에 웹 검색을 둔다.
  */
 export function paletteItems(
   query: string,
@@ -61,6 +63,7 @@ export function paletteItems(
   ]
   const text = query.trim()
   const target = resolveAddressInput(text, sites)
+  if (target.kind === 'search') return [...found, { kind: 'web', text }]
   if (target.kind !== 'site' && target.kind !== 'temp') return found
   const address: PaletteItem = { kind: 'address', text, url: target.url }
   return EXPLICIT_WEB.test(text) ? [address, ...found] : [...found, address]

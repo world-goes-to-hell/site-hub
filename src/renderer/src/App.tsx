@@ -28,6 +28,7 @@ import { useNavigationShortcuts } from './navigation-shortcuts'
 import { useNewTab, type NewTab } from './new-tab'
 import { isEarlierReport, type ReportDraft, type ReportOrigin } from './report-draft'
 import { savedScreens } from './screen-actions'
+import { paletteItems } from './search'
 import { pairHas, splitTargets, type SplitTarget } from '../../shared/split-view'
 import { barTabs, commonTabs } from '../../shared/tab-bar'
 
@@ -180,10 +181,12 @@ function siteCommands(state: AppState, show: ShowOverlay, run: RunCommand) {
     address: (text) => closeAndRun(window.hub.submitAddress(text)),
     split: (target) => closeAndRun(window.hub.openSplit(target))
   }
-  // 검색어는 주소로 열 수 없으므로 검색 창으로 보낸다.
+  // 이름이 맞는 사이트나 화면이 있으면 먼저 고르게 하고, 없으면 바로 웹에서 찾는다.
   const enterAddress = (text: string): void => {
-    if (resolveAddressInput(text, sites).kind !== 'search') run(window.hub.submitAddress(text))
-    else show({ kind: 'search', query: text.trim() })
+    const items = paletteItems(text, sites, state.screens)
+    const isFound = items.at(-1)?.kind === 'web' && items.length > 1
+    if (isFound) show({ kind: 'search', query: text.trim() })
+    else run(window.hub.submitAddress(text))
   }
   return { siteActions, menuActions, openActions, enterAddress }
 }

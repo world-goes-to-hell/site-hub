@@ -212,7 +212,7 @@ test('사이트 화면에 포커스가 있어도 Ctrl+K가 검색 창을 연다'
   await expect.poll(focused).toBe(shell.url())
   await app.evaluate(({ webContents }) => webContents.getFocusedWebContents()?.insertText('웹메'))
   await expect(query()).toHaveValue('웹메')
-  await expect(options()).toHaveText([/웹메일/])
+  await expect(options()).toHaveText([/웹메일/, /웹에서 검색/])
   await shell.keyboard.press('Enter')
   await expect(palette()).toHaveCount(0)
   await expect.poll(tabSites).toEqual(['p', 'mail'])
@@ -238,7 +238,7 @@ test('검색 창은 화살표로 고르고 환경을 글자로 보여 주며 Esc
 
   await pressIn(app, prodUrl(), 'K', ['control'])
   await query().fill('없는 사이트')
-  await expect(palette().getByText('일치하는 사이트가 없습니다.')).toBeVisible()
+  await expect(options()).toHaveText([/웹에서 검색/])
   await query().fill('')
   await options().nth(0).click()
   await expect.poll(tabSites).toEqual(['p', 'd'])
@@ -320,16 +320,51 @@ test('임시 탭의 주소줄에서 보고 있는 사이트를 바로 등록한�
   await expect(register).toHaveCount(0)
 })
 
-test('주소창에 검색어를 넣으면 검색 창이 열린다', async () => {
+/** 실제 검색 사이트에 접속하지 않고 빈 화면으로 답한다. */
+const stubWebSearch = (): Promise<void> =>
+  app.evaluate(({ app: electron }) => {
+    electron.on('session-created', (created) =>
+      created.protocol.handle(
+        'https',
+        () => new Response('<title>검색 결과</title>', { headers: { 'content-type': 'text/html' } })
+      )
+    )
+  })
+const searched = async (): Promise<(string | null)[]> =>
+  (await state()).tabs.map(({ url }) => {
+    const { origin, pathname, searchParams } = new URL(url)
+    return `${origin}${pathname}` === 'https://www.google.com/search' ? searchParams.get('q') : url
+  })
+
+test('주소창에 주소가 아닌 글자를 넣으면 웹에서 검색한다', async () => {
+  await saveSites(devSite(), prodSite())
+  await start()
+  await stubWebSearch()
+  const address = shell.getByRole('textbox', { name: '사이트 검색 또는 주소 입력' })
+  await address.fill('네이버')
+  await address.press('Enter')
+  await expect.poll(searched).toEqual(['네이버'])
+  await expect(palette()).toBeHidden()
+
+  // 다시 검색하면 같은 탭에서 열린다.
+  await shell.getByLabel('현재 주소').fill('날씨 a&b')
+  await shell.getByLabel('현재 주소').press('Enter')
+  await expect.poll(searched).toEqual(['날씨 a&b'])
+})
+
+test('이름이 맞는 사이트가 있으면 목록을 먼저 보여 주고, 끝에서 웹 검색을 고른다', async () => {
   await saveSites(devSite(), prodSite())
   await start()
   const address = shell.getByRole('textbox', { name: '사이트 검색 또는 주소 입력' })
   await address.fill('ATLAS 홈')
   await address.press('Enter')
   await expect(query()).toHaveValue('ATLAS 홈')
-  await expect(options()).toHaveCount(2)
+  await expect(options()).toHaveCount(3)
   expect((await state()).notice).toBeNull()
   expect((await state()).tabs).toEqual([])
+  await stubWebSearch()
+  await options().filter({ hasText: '웹에서 검색' }).click()
+  await expect.poll(searched).toEqual(['ATLAS 홈'])
 })
 
 test('주소창에 열 수 없는 주소를 넣으면 이유를 알린다', async () => {
