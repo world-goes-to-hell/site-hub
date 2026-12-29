@@ -1,7 +1,7 @@
 import type { TabState } from '../../../shared/ipc-shell'
 import { splitTargets, type SplitTarget } from '../../../shared/split-view'
 import type { Site } from '../../../shared/types'
-import { siteFullName } from './labels'
+import { siteFullName, withAccount } from './labels'
 import { PopupMenu, type PopupPosition } from './PopupMenu'
 
 interface SplitMenuProps {
@@ -17,7 +17,8 @@ function labelOf({ kind, id }: SplitTarget, tabs: readonly TabState[], sites: re
   const tab = kind === 'tab' ? tabs.find((open) => open.id === id) : undefined
   const siteId = kind === 'site' ? id : tab?.siteId
   const site = sites.find((candidate) => candidate.id === siteId)
-  return site ? siteFullName(site) : tab?.title || tab?.url || ''
+  const name = site ? siteFullName(site) : tab?.title || tab?.url || ''
+  return withAccount(name, tab?.account)
 }
 
 /** 보고 있는 탭 옆에 무엇을 놓을지 고른다. */

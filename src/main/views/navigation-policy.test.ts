@@ -6,6 +6,7 @@ import {
   decideWindowOpen,
   isMailLink,
   isNavigationAllowed,
+  keepInSpace,
   type WindowOpenRequest
 } from './navigation-policy'
 
@@ -70,12 +71,21 @@ describe('decideWindowOpen', () => {
     expect(decide(url)).toEqual({ kind: 'child' })
   })
 
-  test.each([
-    'https://evilexample.co.kr/',
-    'https://example.co.kr.example.net/',
-    'mailto:help@example.com'
-  ])('4. 그 밖의 주소는 기본 브라우저: %s', (url) => {
-    expect(decide(url)).toEqual({ kind: 'external' })
+  test('3. 임시 탭에서는 지금 화면과 대표 도메인이 같은 주소도 앱 안의 새 창', () => {
+    const temp = 'https://www.example.org/'
+    expect(decide('https://mail.example.org/', {}, null, temp)).toEqual({ kind: 'child' })
+    expect(decide('https://mail.example.net/', {}, null, temp)).toEqual({ kind: 'tab' })
+  })
+
+  test.each(['https://evilexample.co.kr/', 'https://example.co.kr.example.net/'])(
+    '4. 그 밖의 웹 주소는 앱의 탭: %s',
+    (url) => {
+      expect(decide(url)).toEqual({ kind: 'tab' })
+    }
+  )
+
+  test('4. 메일 주소는 메일 프로그램', () => {
+    expect(decide('mailto:help@example.com')).toEqual({ kind: 'external' })
   })
 
   test.each(['file:///C:/Windows/win.ini', 'javascript:alert(1)', 'data:text/html,x', 'kakaotalk://x', '::', 'blob:https://ads.example.net/1', 'blob:null/1'])(
@@ -161,5 +171,18 @@ describe('decidePanelOpen(빠른 채팅 창)', () => {
 
   test('메일 주소는 기본 프로그램으로 연다', () => {
     expect(panel('mailto:a@example.co.kr')).toEqual({ kind: 'external' })
+  })
+})
+
+describe('keepInSpace', () => {
+  const siteTab = { kind: 'site-tab', siteId: 'b' } as const
+
+  test('계정 탭에서 연 다른 등록 사이트는 그 탭의 로그인 공간에 남긴다', () => {
+    expect(keepInSpace(siteTab, true)).toEqual({ kind: 'child' })
+  })
+
+  test('보통 탭과 다른 결정은 그대로다', () => {
+    expect(keepInSpace(siteTab, false)).toEqual(siteTab)
+    expect(keepInSpace({ kind: 'tab' }, true)).toEqual({ kind: 'tab' })
   })
 })

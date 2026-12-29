@@ -2,7 +2,7 @@ import type { Site } from '../../../shared/types'
 import { useDownloads } from '../downloads-hook'
 import { useDragOrder } from '../drag-order'
 import { dropProject, dropSite, siteLabel, swapSite, type HomeModel, type ProjectGroup } from '../home-model'
-import { useStored } from '../hooks'
+import { useShortcut, useStored } from '../hooks'
 import { BrandMark, Icon, type IconName } from './icons'
 import { ENV_NAME, EnvBadge, siteFullName, SiteIcon } from './labels'
 import { SiteEntry, type SiteActions } from './SiteEntry'
@@ -295,6 +295,9 @@ function DownloadsButton({ onClick }: { onClick(): void }) {
 export function Sidebar(props: SidebarProps) {
   const [collapsed, setCollapsed] = useStored('sidebar.collapsed', (raw) => raw === true)
   const toggleLabel = collapsed ? '목록 펼치기' : '목록 접기'
+  useShortcut((name) => {
+    if (name === 'toggle-sidebar') setCollapsed(!collapsed)
+  })
   return (
     <aside className="sidebar" data-collapsed={collapsed}>
       <header>

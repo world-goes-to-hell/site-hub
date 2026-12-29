@@ -19,6 +19,8 @@ const MAX_TABS = 50
 
 interface OpenTab extends SavedTab {
   readonly id: string
+  readonly fromPopup?: boolean
+  readonly account?: string
 }
 
 function toSavedTab(raw: unknown): SavedTab | null {
@@ -38,9 +40,16 @@ function pick(items: readonly (SavedTab | null)[], active: number): TabSession {
   return { tabs: kept.map(({ tab }) => tab), active: at < 0 ? null : at }
 }
 
+/** 사이트마다 원래 탭 하나만 되살린다. 새 창에서 옮겨 온 것과 다른 계정으로 연 것은 뺀다. */
+function isExtra({ siteId, fromPopup, account }: OpenTab): boolean {
+  // 다른 계정의 로그인은 디스크에 남기지 않으므로 되살려도 그 계정이 아니다.
+  if (account !== undefined) return true
+  return Boolean(fromPopup) && siteId !== null
+}
+
 export function sessionOf(tabs: readonly OpenTab[], activeTabId: string | null): TabSession {
   return pick(
-    tabs.map(toSavedTab),
+    tabs.map((tab) => (isExtra(tab) ? null : toSavedTab(tab))),
     tabs.findIndex(({ id }) => id === activeTabId)
   )
 }

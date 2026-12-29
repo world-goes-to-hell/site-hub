@@ -11,6 +11,7 @@ const PATHS = {
   download: <path d="M10 3v10m-4-4 4 4 4-4M4 16.5h12" />,
   plus: <path d="M10 4v12M4 10h12" />,
   search: <path d="M13.5 8.5a5 5 0 1 1-10 0 5 5 0 0 1 10 0ZM12.2 12.2l4.3 4.3" />,
+  report: <path d="M3.5 4.5h13v9h-7L6 16.5v-3H3.5zM10 6.8v2.8M10 11.6v.1" />,
   star: <path d="m10 3 2.1 4.5 4.9.6-3.6 3.4.9 4.9L10 14l-4.3 2.4.9-4.9L3 8.1l4.9-.6z" />,
   folder: <path d="M2.8 15.8V4.5h5l1.7 2h6v2.2M2.8 15.8 5 8.7h12.7l-2.2 7.1z" />,
   grid: (

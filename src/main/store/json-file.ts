@@ -33,7 +33,7 @@ function parseJson<T>(text: string, parse?: Parser<T>): { value: T } | null {
 }
 
 /** 이미 있는 백업은 덮어쓰지 않고 번호를 붙인다. */
-async function preserve(path: string, attempt = 0): Promise<string> {
+export async function preserve(path: string, attempt = 0): Promise<string> {
   const backup = attempt === 0 ? `${path}.bak` : `${path}.${attempt}.bak`
   try {
     await copyFile(path, backup, constants.COPYFILE_EXCL)

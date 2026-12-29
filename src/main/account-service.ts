@@ -5,6 +5,7 @@ import {
   type Result,
   type Site
 } from '../shared/types'
+import { webAccountId, webOriginOf } from '../shared/web-account'
 import type { AccountStore } from './store/account-store'
 import { fail, isFilled, isRecord } from './store/list-file'
 
@@ -19,6 +20,8 @@ export interface AccountServiceDeps {
   }
   /** 아이디나 비밀번호가 바뀌거나 계정이 생기고 없어졌다. usernames는 전과 후의 아이디다. */
   onAccountsEdited(siteId: string, usernames: readonly string[]): void
+  /** 계정을 지웠거나 아이디를 바꿨다. 그 계정으로 연 탭의 로그인은 버려야 한다. */
+  onAccountGone(accountId: string): void
 }
 
 /** 계정 관리 화면의 요청. 받은 값은 모두 여기에서 확인하고, 비밀번호는 돌려주지 않는다. */
@@ -87,6 +90,7 @@ class CheckedAccountService implements AccountService {
         return fail('계정을 지우지 못했습니다. 다시 시도하세요.')
       }
       this.deps.onAccountsEdited(account.siteId, [account.username])
+      this.deps.onAccountGone(accountId)
       return DONE
     })
   }
@@ -104,8 +108,12 @@ class CheckedAccountService implements AccountService {
     return copy(() => this.deps.clipboard.copySecret(revealed.value.password))
   }
 
+  /** 등록한 사이트이거나, 등록하지 않은 주소의 origin이다. */
   private hasSite(siteId: string): boolean {
-    return this.deps.sites().some((site) => site.id === siteId)
+    const sites = this.deps.sites()
+    const origin = webOriginOf(siteId)
+    if (origin !== null) return webAccountId(origin, sites) === siteId
+    return sites.some((site) => site.id === siteId)
   }
 
   private find(accountId: string): AccountSummary | undefined {
@@ -124,6 +132,7 @@ class CheckedAccountService implements AccountService {
       this.deps.accounts.list(siteId).some((other) => other.username === username)
     if (taken) return fail(DUPLICATE)
     const saved = await this.deps.accounts.save(input)
+    if (saved.ok && before && before.username !== username) this.deps.onAccountGone(before.id)
     const relabelled = before?.username === username && !input.password
     if (saved.ok && !relabelled) {
       const names = [before?.username ?? saved.value.username, saved.value.username]

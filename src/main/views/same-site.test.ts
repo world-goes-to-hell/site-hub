@@ -1,12 +1,8 @@
 import { expect, test } from 'vitest'
-import { testSite } from '../../shared/test-site'
 import { isSameOrganization } from './same-site'
 
 const same = (target: string, ...registered: string[]): boolean =>
-  isSameOrganization(
-    new URL(target),
-    registered.map((url, index) => testSite(`s${index}`, url))
-  )
+  isSameOrganization(new URL(target), registered)
 
 test.each([
   ['https://wiki.example.com/', 'https://app.example.com/'],
@@ -37,7 +33,7 @@ test.each([
   expect(same(target, registered)).toBe(false)
 })
 
-test('등록한 사이트 중 하나만 맞아도 되고, 없으면 거짓이다', () => {
+test('주소 중 하나만 맞아도 되고, 없으면 거짓이다', () => {
   expect(same('https://wiki.example.com/', 'https://other.net/', 'https://example.com/')).toBe(true)
   expect(same('https://wiki.example.com/')).toBe(false)
 })

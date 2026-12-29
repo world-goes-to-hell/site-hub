@@ -1,14 +1,18 @@
 import { isOriginChange } from '../shared/site-rules'
 import type { Result, Site, SiteInput } from '../shared/types'
 import { parseWebUrl } from '../shared/url-match'
+import { webOriginOf } from '../shared/web-account'
 import type { AccountStore } from './store/account-store'
+import type { ScreenStore } from './store/screen-store'
 import { parseSiteInput, type SiteStore } from './store/site-store'
 
 export interface SiteServiceDeps {
   readonly sites: Pick<SiteStore, 'list' | 'create' | 'update' | 'remove' | 'reorder'>
-  readonly accounts: Pick<AccountStore, 'list' | 'removeBySite'>
+  readonly accounts: Pick<AccountStore, 'list' | 'siteIds' | 'removeBySite' | 'moveSite'>
+  readonly screens: Pick<ScreenStore, 'removeSite'>
   readonly views: {
     openSite(site: Site, url?: string): void
+    openAccount(site: Site, account: { id: string; label: string } | null): void
     closeSite(siteId: string): void
     clearSiteData(siteId: string): Promise<void>
   }
@@ -18,6 +22,8 @@ export interface SiteServiceDeps {
 export interface SiteService {
   hasAccounts(siteId: string): boolean
   open(siteId: string, url?: string): Result<null>
+  /** 로그인 공간을 따로 쓰는 탭을 연다. accountId가 null이면 새로 로그인이다. */
+  openAccount(siteId: string, accountId: string | null): Result<null>
   create(input: SiteInput): Promise<Result<Site>>
   update(id: string, input: SiteInput, keepAccounts: boolean): Promise<Result<Site>>
   remove(id: string): Promise<Result<null>>
@@ -63,6 +69,19 @@ class OrderedSiteService implements SiteService {
     return DONE
   }
 
+  openAccount(siteId: string, accountId: string | null): Result<null> {
+    const site = this.find(siteId)
+    if (!site || this.wiping.has(siteId)) return fail('사이트를 열 수 없습니다.')
+    if (accountId === null) {
+      this.deps.views.openAccount(site, null)
+      return DONE
+    }
+    const account = this.deps.accounts.list(siteId).find(({ id }) => id === accountId)
+    if (!account) return fail('이 사이트에 저장한 계정이 아닙니다.')
+    this.deps.views.openAccount(site, { id: account.id, label: account.label })
+    return DONE
+  }
+
   create(input: SiteInput): Promise<Result<Site>> {
     return this.inOrder(() => this.deps.sites.create(input))
   }
@@ -87,10 +106,13 @@ class OrderedSiteService implements SiteService {
       return this.whileClosed(id, async () => {
         const wiped = await this.wipe(id)
         if (!wiped.ok) return wiped
-        return attempt(
+        const removed = await attempt(
           () => this.deps.sites.remove(id),
           '저장한 계정과 로그인 정보는 지웠지만 사이트를 목록에서 지우지 못했습니다. 다시 시도하세요.'
         )
+        // 바로 가기를 지우지 못해도 사이트는 지워진 것이다. 남은 것은 화면에 보이지 않는다.
+        if (removed.ok) await this.deps.screens.removeSite(id)
+        return removed
       })
     })
   }
@@ -102,9 +124,25 @@ class OrderedSiteService implements SiteService {
   }
 
   inOrder<T>(task: () => Promise<T>): Promise<T> {
-    const done = this.tail.then(task).finally(() => this.deps.onChange())
+    const done = this.tail.then(task).finally(async () => {
+      await this.adoptAccounts()
+      this.deps.onChange()
+    })
     this.tail = done.catch(() => undefined)
     return done
+  }
+
+  /**
+   * 주소줄로 연 주소에 저장한 계정을, 그 주소를 등록한 사이트로 옮긴다.
+   * 그대로 두면 채우지도 지우지도 못하는 비밀번호가 남는다. 실패하면 다음 작업 뒤에 다시 한다.
+   */
+  private async adoptAccounts(): Promise<void> {
+    const { accounts, sites } = this.deps
+    for (const from of accounts.siteIds()) {
+      const origin = webOriginOf(from)
+      const site = sites.list().find(({ url }) => origin !== null && parseWebUrl(url)?.origin === origin)
+      if (site) await accounts.moveSite(from, site.id).catch(() => undefined)
+    }
   }
 
   private find(id: string): Site | undefined {

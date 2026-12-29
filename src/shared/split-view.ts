@@ -13,6 +13,8 @@ export type SplitTarget =
 interface SplitTab {
   readonly id: string
   readonly siteId: string | null
+  /** 다른 계정으로 연 탭. 상대 환경 사이트의 것이어도 따로 고른다. */
+  readonly account?: string
 }
 
 export const pairHas = (pair: SplitPair | null, tabId: string | null): pair is SplitPair =>
@@ -49,7 +51,9 @@ export function splitTargets(
 ): readonly SplitTarget[] {
   const opposite = counterparts(current.siteId, sites).map(({ id }) => id)
   const others = tabs.filter(
-    ({ id, siteId }) => id !== current.id && (siteId === null || !opposite.includes(siteId))
+    ({ id, siteId, account }) =>
+      id !== current.id &&
+      (siteId === null || account !== undefined || !opposite.includes(siteId))
   )
   return [
     ...opposite.map((id) => ({ kind: 'site', id }) as const),

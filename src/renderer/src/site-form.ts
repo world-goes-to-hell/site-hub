@@ -30,6 +30,16 @@ export function emptyForm(): SiteForm {
   }
 }
 
+/** 보고 있는 화면을 사이트로 등록할 때 미리 채우는 값. */
+export interface SiteDraft {
+  readonly name: string
+  readonly url: string
+}
+
+export function draftForm({ name, url }: SiteDraft): SiteForm {
+  return { ...withUrl(emptyForm(), url), name }
+}
+
 export function formOf(site: Site): SiteForm {
   const { name, url, scope, env, color, favorite, autoOpen, notify } = site
   const scopeEdited = scope !== defaultScope(url)

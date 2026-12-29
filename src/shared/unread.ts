@@ -21,11 +21,12 @@ export function unreadFromTitle(title: string): number {
 
 /** 다른 곳으로 나갔거나 멈춘 탭의 제목은 그 사이트의 소식이 아니다. */
 export function tabUnread(
-  tabs: readonly Pick<TabState, 'siteId' | 'url' | 'title' | 'loadError'>[],
+  tabs: readonly Pick<TabState, 'siteId' | 'url' | 'title' | 'loadError' | 'account'>[],
   sites: readonly Site[]
 ): readonly SiteUnread[] {
-  return tabs.flatMap(({ siteId, url, title, loadError }) => {
-    if (siteId === null || loadError !== null) return []
+  return tabs.flatMap(({ siteId, url, title, loadError, account }) => {
+    // 다른 계정의 안 읽은 수는 그 사이트의 수에 섞지 않는다.
+    if (siteId === null || loadError !== null || account !== undefined) return []
     if (matchSite(url, sites, siteId)?.id !== siteId) return []
     return [{ siteId, unread: unreadFromTitle(title) }]
   })

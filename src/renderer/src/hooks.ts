@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import type { AppState, ContentBounds } from '../../shared/ipc-shell'
+import type { AppState, ContentBounds, ShortcutName } from '../../shared/ipc-shell'
 import { EXIT_MS } from '../../shared/motion'
 import { slideInto, wait } from './motion'
 
@@ -116,6 +116,15 @@ function readStored<T>(key: string, parse: (raw: unknown) => T): T {
   } catch {
     return parse(null)
   }
+}
+
+/** main이 넘긴 단축키를 받는다. */
+export function useShortcut(handle: (name: ShortcutName) => void): void {
+  const latest = useRef(handle)
+  useEffect(() => {
+    latest.current = handle
+  })
+  useEffect(() => window.hub.onShortcut((name) => latest.current(name)), [])
 }
 
 /** 다시 켜도 남는 화면 설정. 저장하지 못하면 이번 실행에서만 유지한다. */

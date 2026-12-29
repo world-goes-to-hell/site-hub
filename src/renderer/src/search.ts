@@ -1,9 +1,11 @@
+import type { Screen } from '../../shared/screens'
 import { resolveAddressInput } from '../../shared/site-rules'
 import type { Site } from '../../shared/types'
 import { siteLabel } from './home-model'
 
 export type PaletteItem =
   | { readonly kind: 'site'; readonly site: Site }
+  | { readonly kind: 'screen'; readonly screen: Screen; readonly site: Site }
   | { readonly kind: 'address'; readonly text: string; readonly url: string }
 
 const EXPLICIT_WEB = /^https?:/i
@@ -30,12 +32,33 @@ export function searchSites(query: string, sites: readonly Site[]): Site[] {
     .map(({ site }) => site)
 }
 
+/** 저장한 화면을 이름과 사이트 이름의 일부로 찾는다. 사이트가 없어진 것은 뺀다. */
+function searchScreens(
+  query: string,
+  sites: readonly Site[],
+  screens: readonly Screen[]
+): PaletteItem[] {
+  const needle = query.trim().toLowerCase()
+  return screens.flatMap((screen): PaletteItem[] => {
+    const site = sites.find(({ id }) => id === screen.siteId)
+    const found = site && `${screen.name} ${siteLabel(site)}`.toLowerCase().includes(needle)
+    return site && found ? [{ kind: 'screen', screen, site }] : []
+  })
+}
+
 /**
- * 검색 창에 보여 줄 항목. 입력이 주소면 그 주소 열기를 함께 보여 준다.
+ * 검색 창에 보여 줄 항목. 저장한 화면은 사이트 뒤에 둔다. 입력이 주소면 그 주소 열기를 함께 보여 준다.
  * http(s)로 시작하면 맨 앞에, 아니면 등록한 사이트 뒤에 둔다.
  */
-export function paletteItems(query: string, sites: readonly Site[]): PaletteItem[] {
-  const found = searchSites(query, sites).map((site): PaletteItem => ({ kind: 'site', site }))
+export function paletteItems(
+  query: string,
+  sites: readonly Site[],
+  screens: readonly Screen[] = []
+): PaletteItem[] {
+  const found = [
+    ...searchSites(query, sites).map((site): PaletteItem => ({ kind: 'site', site })),
+    ...searchScreens(query, sites, screens)
+  ]
   const text = query.trim()
   const target = resolveAddressInput(text, sites)
   if (target.kind !== 'site' && target.kind !== 'temp') return found

@@ -3,6 +3,7 @@ import { SITE_CHANNEL } from '../shared/ipc-site'
 import type { AlertSource, Alerts } from './alerts'
 import type { AutofillController } from './autofill/controller'
 import type { RoomClicks } from './room-clicks'
+import { runPageKey } from './shortcuts'
 
 function sourceOf({ sender, senderFrame }: IpcMainEvent): AlertSource<WebContents> {
   return {
@@ -21,6 +22,8 @@ export function registerSiteIpc(
   alerts: Alerts<WebContents>,
   clicks: RoomClicks<WebContents>
 ): void {
+  // 어느 화면의 어떤 키인지는 runPageKey가 확인한다.
+  ipcMain.on(SITE_CHANNEL.pageKey, (event, key: unknown) => runPageKey(event.sender, key))
   ipcMain.on(SITE_CHANNEL.formFound, (event) => {
     void autofill.onFormFound(event.sender, event.senderFrame)
   })

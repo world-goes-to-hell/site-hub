@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow } from 'electron'
+import { TAB_BAR_HEIGHT } from '../shared/tab-bar'
 import { followTheme, titleBarColors } from './theme'
 
 /** 앱 창에 다른 페이지가 들어오면 window.hub를 쓸 수 있게 된다. 화면을 불러오기 전에 막는다. */
@@ -16,8 +17,7 @@ function lockNavigation(window: BrowserWindow): void {
 /** 탭 줄이 제목 표시줄을 겸한다. 최소화, 최대화, 닫기 버튼은 Windows가 그 위에 그린다. */
 const TITLE_BAR = {
   titleBarStyle: 'hidden',
-  // height는 styles.css의 .tab-bar와 맞춘다.
-  titleBarOverlay: { height: 46 }
+  titleBarOverlay: { height: TAB_BAR_HEIGHT }
 } as const
 
 /** 설치본은 실행 파일의 아이콘이 창에도 쓰인다. 개발 실행에서만 파일을 가리킨다. */

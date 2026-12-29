@@ -310,6 +310,17 @@ describe('account store 삭제와 손상', () => {
     expect(await readFile(store.recoveredFrom!, 'utf8')).toBe(text)
   })
 
+  test('moveSite는 비밀번호를 그대로 두고 사이트만 바꾼다', async () => {
+    const store = await open()
+    const id = await add(store)
+    await add(store, { siteId: 's2' })
+    await store.moveSite('s1', 's3')
+    const again = await open()
+    expect(again.siteIds()).toEqual(['s3', 's2'])
+    expect(again.list('s3').map((account) => account.id)).toEqual([id])
+    expect(await passwordOf(again, id)).toBe(input.password)
+  })
+
   test('정상 파일이면 recoveredFrom이 없다', async () => {
     expect((await open()).recoveredFrom).toBeNull()
   })

@@ -13,11 +13,11 @@ export type WindowOpenDecision =
   /** 같은 로그인 공간을 쓰는 앱 안의 새 창. */
   | { kind: 'child' }
   | { kind: 'site-tab'; siteId: string }
-  /** PC의 기본 브라우저나 메일 프로그램. */
+  /** 앱의 임시 탭. */
+  | { kind: 'tab' }
+  /** PC의 메일 프로그램. */
   | { kind: 'external' }
   | { kind: 'deny' }
-
-const EXTERNAL_SCHEMES: ReadonlySet<string> = new Set(['http:', 'https:', 'mailto:'])
 
 /** 사이트가 먼저 빈 창을 열고 나중에 내용을 채우는 경우. 주소 없이 열면 url이 비어 있다. */
 function isBlank(url: string): boolean {
@@ -44,9 +44,19 @@ export function decideWindowOpen(
   const target = parseWebUrl(url)
   const targetOrigin = target?.origin ?? blobOrigin(url)
   const isSameOrigin = targetOrigin !== null && targetOrigin === parseWebUrl(currentUrl)?.origin
-  if (isSameOrigin || (target && isSameOrganization(target, sites))) return { kind: 'child' }
-  const scheme = URL.parse(url)?.protocol ?? ''
-  return { kind: EXTERNAL_SCHEMES.has(scheme) ? 'external' : 'deny' }
+  // 임시 탭의 사이트는 등록되어 있지 않으므로 지금 화면의 주소와도 견준다. 새 창이어야 로그인이 이어진다.
+  const related = [currentUrl, ...sites.map((site) => site.url)]
+  if (isSameOrigin || (target && isSameOrganization(target, related))) return { kind: 'child' }
+  if (target) return { kind: 'tab' }
+  return { kind: isMailLink(url) ? 'external' : 'deny' }
+}
+
+/**
+ * 계정 탭에서 연 다른 등록 사이트는 앱의 탭으로 보내지 않는다. 그 사이트의 원래 탭은 내 계정이라,
+ * 다른 계정으로 보던 일이 내 계정으로 처리된다.
+ */
+export function keepInSpace(decided: WindowOpenDecision, isAccount: boolean): WindowOpenDecision {
+  return isAccount && decided.kind === 'site-tab' ? { kind: 'child' } : decided
 }
 
 /**
@@ -58,12 +68,11 @@ export function decidePanelOpen(
   currentSiteId: string | null,
   currentUrl: string,
   sites: readonly Site[]
-): WindowOpenDecision | { kind: 'tab' } {
+): WindowOpenDecision {
   const decided = decideWindowOpen(request, currentSiteId, currentUrl, sites)
   const { url, frameName, disposition, hasPostBody } = request
   const target = parseWebUrl(url)
   if (!target || decided.kind === 'site-tab') return decided
-  if (decided.kind === 'external') return { kind: 'tab' }
   const scripted = hasPostBody || disposition === 'new-window' || (frameName !== '' && frameName !== '_blank')
   const elsewhere = target.origin !== parseWebUrl(currentUrl)?.origin
   return !scripted && elsewhere ? { kind: 'tab' } : decided

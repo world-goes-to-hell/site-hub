@@ -21,6 +21,27 @@ const wiki = testSite('wiki', 'https://docs.example.co.kr/gitlab-guide', {
 const sites = [wiki, mail, prod, gitlab]
 const ids = (query: string): string[] => searchSites(query, sites).map((site) => site.id)
 
+describe('paletteItems의 화면 바로 가기', () => {
+  const screens = [
+    { id: 's1', siteId: 'prod', name: '게시판 목록', path: '/main/board' },
+    { id: 's2', siteId: 'gone', name: '게시판 지난 것', path: '/x' }
+  ]
+  const keys = (query: string): string[] =>
+    paletteItems(query, sites, screens).map((item) =>
+      item.kind === 'screen' ? item.screen.id : item.kind === 'site' ? item.site.id : 'address'
+    )
+
+  test('이름이나 사이트 이름으로 찾고, 사이트가 없는 것은 빼놓는다', () => {
+    expect(keys('게시판')).toEqual(['s1'])
+    expect(keys('ATLAS')).toEqual(['prod', 's1'])
+  })
+
+  test('검색어가 없으면 사이트 뒤에 보여 준다', () => {
+    expect(keys('').at(-1)).toBe('s1')
+    expect(keys('')).toHaveLength(sites.length + 1)
+  })
+})
+
 describe('searchSites', () => {
   test('이름의 일부를 대소문자 구분 없이 찾는다', () => {
     expect(ids('LAB')).toContain('gitlab')

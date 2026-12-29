@@ -20,9 +20,13 @@ const store = {
 }
 const removeBySite = vi.fn<(siteId: string) => Promise<void>>()
 const listAccounts = vi.fn<(siteId: string) => AccountSummary[]>()
+const webIds = vi.fn<() => readonly string[]>()
+const moveSite = vi.fn<(from: string, to: string) => Promise<void>>()
 const clearSiteData = vi.fn<(siteId: string) => Promise<void>>()
 const openSite = vi.fn<(site: Site, url?: string) => void>()
+const openAccount = vi.fn<(site: Site, account: { id: string; label: string } | null) => void>()
 const onChange = vi.fn()
+const removeScreens = vi.fn<(siteId: string) => Promise<Result<null>>>()
 
 beforeEach(() => {
   calls = []
@@ -37,10 +41,18 @@ beforeEach(() => {
   removeBySite.mockReset().mockImplementation(log('accounts'))
   clearSiteData.mockReset().mockImplementation(log('storage'))
   openSite.mockReset()
+  openAccount.mockReset()
+  removeScreens.mockReset().mockImplementation(async () => {
+    calls.push('screens')
+    return { ok: true, value: null }
+  })
+  webIds.mockReset().mockReturnValue([])
+  moveSite.mockReset().mockResolvedValue(undefined)
   service = createSiteService({
     sites: store,
-    accounts: { removeBySite, list: listAccounts },
-    views: { openSite, closeSite: () => void calls.push('close'), clearSiteData },
+    accounts: { removeBySite, list: listAccounts, siteIds: webIds, moveSite },
+    views: { openSite, openAccount, closeSite: () => void calls.push('close'), clearSiteData },
+    screens: { removeSite: removeScreens },
     onChange
   })
 })
@@ -82,7 +94,8 @@ describe('update', () => {
 describe('remove', () => {
   test('사이트 항목은 계정과 로그인 정보를 지운 뒤 마지막에 지운다', async () => {
     expect(await service.remove('a')).toEqual({ ok: true, value: null })
-    expect(calls).toEqual(['close', 'accounts', 'storage', 'remove'])
+    // 바로 가기는 사이트를 지운 뒤에 지운다. 먼저 지우면 삭제가 실패했을 때 되살릴 수 없다.
+    expect(calls).toEqual(['close', 'accounts', 'storage', 'remove', 'screens'])
   })
 
   test.each([
@@ -118,6 +131,19 @@ describe('remove', () => {
   })
 })
 
+test('주소줄로 연 주소의 계정은 그 주소를 등록하면 그 사이트로 옮긴다', async () => {
+  webIds.mockReturnValue(['a', 'web:https://new.example.com', 'web:https://other.example.com'])
+  store.create.mockImplementation(async (input) => {
+    const created = { ...input, id: 'n', order: 1 }
+    sites = [...sites, created]
+    return { ok: true, value: created }
+  })
+  moveSite.mockRejectedValueOnce(new Error('disk'))
+  expect((await service.create(MOVED)).ok).toBe(true)
+  expect(moveSite.mock.calls).toEqual([['web:https://new.example.com', 'n']])
+  expect(onChange).toHaveBeenCalled()
+})
+
 test('순서를 저장하지 못하면 실패를 돌려준다', async () => {
   store.reorder.mockRejectedValue(new Error('EBUSY'))
   expect((await service.reorder(['a'])).ok).toBe(false)
@@ -133,4 +159,26 @@ test('저장한 계정은 있는지만 알려 준다', () => {
   listAccounts.mockImplementation((siteId) => (siteId === 'a' ? [account] : []))
   expect(service.hasAccounts('a')).toBe(true)
   expect(service.hasAccounts('b')).toBe(false)
+})
+
+describe('openAccount', () => {
+  const kim: AccountSummary = { id: 'k', siteId: 'a', label: '김', username: 'kim' }
+
+  test('그 사이트에 저장한 계정만 연다', () => {
+    listAccounts.mockReturnValue([kim])
+    expect(service.openAccount('a', 'k').ok).toBe(true)
+    expect(openAccount).toHaveBeenCalledWith(OLD, { id: 'k', label: '김' })
+    expect(service.openAccount('a', 'other').ok).toBe(false)
+    expect(openAccount).toHaveBeenCalledTimes(1)
+  })
+
+  test('계정 없이 열면 새로 로그인이다', () => {
+    expect(service.openAccount('a', null).ok).toBe(true)
+    expect(openAccount).toHaveBeenCalledWith(OLD, null)
+  })
+
+  test('없는 사이트는 열지 않는다', () => {
+    expect(service.openAccount('nope', null).ok).toBe(false)
+    expect(openAccount).not.toHaveBeenCalled()
+  })
 })

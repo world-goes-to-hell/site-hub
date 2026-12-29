@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { expect, test, type ElectronApplication, type Locator, type Page } from '@playwright/test'
 import type { AppState } from '../src/shared/ipc-shell'
 import { startFixture, type Fixture } from './fixtures/server'
-import { inSite, launchApp, pressIn } from './helpers'
+import { clickIn, inSite, launchApp, pressIn, typeInto } from './helpers'
 
 const PASSWORD = 'p@ss-비밀-1'
 const HIDDEN_FORMATS = [
@@ -124,7 +124,7 @@ async function fillForm(form: Locator, username: string, password: string): Prom
   await form.getByRole('button', { name: '저장' }).click()
 }
 
-test('계정 관리 버튼은 등록한 사이트 탭에서만 보인다', async () => {
+test('계정 관리 버튼은 사이트와 등록하지 않은 주소의 탭에서 보이고, 홈에서는 보이지 않는다', async () => {
   await expect(keyButton()).toHaveCount(0)
   await open('A', urlA())
   await expect(keyButton()).toBeVisible()
@@ -136,6 +136,8 @@ test('계정 관리 버튼은 등록한 사이트 탭에서만 보인다', async
   const temp = `${dev.url.replace('127.0.0.1', 'localhost')}/other/`
   await shell.evaluate((address) => window.hub.submitAddress(address), temp)
   await expect.poll(async () => (await state()).tabs.length).toBe(2)
+  await expect(keyButton()).toBeVisible()
+  await shell.evaluate(() => window.hub.activateTab(null))
   await expect(keyButton()).toHaveCount(0)
 })
 
@@ -341,4 +343,44 @@ test('Ctrl+W, R, K는 계정 창을 깨지 않는다', async () => {
   await shell.keyboard.press('Escape')
   await expect(dialog()).toHaveCount(0)
   await expect.poll(visibleViews).toEqual([true])
+})
+
+test('주소줄로 연 사이트도 계정을 저장해 다시 채우고, 등록하면 그 사이트로 옮긴다', async () => {
+  const web = await startFixture(0)
+  try {
+    const login = `${web.url}/aaa/login`
+    const enter = async (): Promise<void> => {
+      await shell.evaluate((url) => window.hub.submitAddress(url), login)
+      await expect.poll(() => shown(login, "document.querySelector('[name=pw]') !== null")).toBe(true)
+    }
+    await enter()
+    expect(await shown(login, 'typeof siteHub')).toBe('undefined')
+    await typeInto(app, login, 'id', 'userW')
+    await typeInto(app, login, 'pw', PASSWORD)
+    await clickIn(app, login, 'button')
+    const bar = shell.getByRole('region', { name: '계정 저장' })
+    await expect(bar).toContainText(`userW · ${new URL(web.url).host}`)
+    await bar.getByRole('button', { name: '저장' }).click()
+    await expect(bar).toHaveCount(0)
+    expect(await readFile(join(userData, 'accounts.json'), 'utf8')).not.toContain(PASSWORD)
+
+    // 탭을 닫으면 로그인은 사라지지만 계정은 남는다.
+    const { activeTabId } = await state()
+    await shell.evaluate((id) => window.hub.closeTab(id!), activeTabId)
+    await enter()
+    await expect.poll(() => values(login)).toEqual(['userW', PASSWORD])
+    await keyButton().click()
+    await expect(row('userW')).toBeVisible()
+    await expect(dialog().getByRole('group', { name: '대상 사이트' })).toContainText(web.url)
+    await dialog().getByRole('button', { name: '닫기' }).last().click()
+
+    const flags = { favorite: false, notify: false, autoOpen: false }
+    const input = { name: '새 사이트', url: `${web.url}/`, scope: '/', project: null, env: 'common', color: 'navy', ...flags } as const
+    const created = await shell.evaluate((value) => window.hub.createSite(value), input)
+    if (!created.ok) throw new Error(created.reason)
+    const listed = await shell.evaluate((id) => window.hub.listAccounts(id), created.value.id)
+    expect(listed).toMatchObject({ ok: true, value: [{ username: 'userW' }] })
+  } finally {
+    await web.close()
+  }
 })

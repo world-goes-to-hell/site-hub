@@ -1,4 +1,5 @@
-import { BrowserWindow, dialog, type WebContents } from 'electron'
+import { dialog, type BaseWindow, type BrowserWindow, type WebContents } from 'electron'
+import { popupWindowOf } from './views/popup-window'
 import type { CertificateQuestion, MediaKind, MediaQuestion } from './views/session-setup'
 
 const TITLE = 'Site.Hub'
@@ -44,7 +45,7 @@ export async function confirmRestart(version: string, window: BrowserWindow): Pr
 
 /** 팝업이 물은 것은 팝업 위에, 탭이 물은 것은 앱 창 위에 띄운다. */
 async function ask(contents: WebContents, main: BrowserWindow, question: Question): Promise<boolean> {
-  const popup = contents.isDestroyed() ? null : BrowserWindow.fromWebContents(contents)
+  const popup = contents.isDestroyed() ? null : popupWindowOf(contents)
   const parent = popup ?? main
   if (parent.isDestroyed()) return false
   if (!parent.isVisible()) parent.show()
@@ -53,7 +54,7 @@ async function ask(contents: WebContents, main: BrowserWindow, question: Questio
 }
 
 /** 사이트가 beforeunload로 이동을 막았을 때 묻는다. 답을 바로 돌려줘야 하므로 동기 창을 쓴다. */
-export function confirmLeave(window: BrowserWindow): boolean {
+export function confirmLeave(window: BaseWindow): boolean {
   if (window.isDestroyed()) return false
   // 최소화한 창에 딸린 확인 창은 보이지 않아, 작업 표시줄에서 닫으면 앱이 멈춘 것처럼 보인다.
   if (window.isMinimized()) window.restore()

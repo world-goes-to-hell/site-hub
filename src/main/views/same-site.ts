@@ -1,4 +1,3 @@
-import type { Site } from '../../shared/types'
 import { parseWebUrl } from '../../shared/url-match'
 
 /** 두 글자 국가 도메인 앞에 붙는 공용 이름. example.co.kr은 세 마디가 한 조직이다. */
@@ -47,12 +46,12 @@ function organizationDomain({ hostname }: URL): string | null {
   return labels.length >= size ? labels.slice(-size).join('.') : null
 }
 
-/** 등록한 사이트 중 하나와 대표 도메인이 같은지 본다. */
-export function isSameOrganization(target: URL, sites: readonly Site[]): boolean {
+/** 주소 중 하나와 대표 도메인이 같은지 본다. */
+export function isSameOrganization(target: URL, urls: readonly string[]): boolean {
   const domain = organizationDomain(target)
   if (domain === null) return false
-  return sites.some((site) => {
-    const url = parseWebUrl(site.url)
+  return urls.some((other) => {
+    const url = parseWebUrl(other)
     return url !== null && organizationDomain(url) === domain
   })
 }

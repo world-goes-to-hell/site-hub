@@ -1,4 +1,5 @@
 import type { AccountChoice, AppState, SavePrompt, TabState } from '../shared/ipc-shell'
+import type { Screen } from '../shared/screens'
 import type { SplitPair } from '../shared/split-view'
 import type { Site } from '../shared/types'
 import { tabUnread, unreadBySite, type SiteUnread } from '../shared/unread'
@@ -6,10 +7,12 @@ import { tabUnread, unreadBySite, type SiteUnread } from '../shared/unread'
 export interface AppStateSources {
   sites(): readonly Site[]
   tabs(): readonly TabState[]
+  screens(): readonly Screen[]
   activeTabId(): string | null
   split(): SplitPair | null
   savePrompt(): SavePrompt | null
   accountChoice(): AccountChoice | null
+  accountsId(): string | null
   chatSiteId(): string | null
   chatUnread(): SiteUnread | null
   icons(): Readonly<Record<string, string>>
@@ -44,10 +47,12 @@ export function createAppState(
   const snapshot = (): AppState => ({
     sites: sources.sites(),
     tabs: sources.tabs(),
+    screens: sources.screens(),
     activeTabId: sources.activeTabId(),
     split: sources.split(),
     savePrompt: sources.savePrompt(),
     accountChoice: sources.accountChoice(),
+    accountsId: sources.accountsId(),
     chatSiteId: sources.chatSiteId(),
     unread: unreadOf(sources),
     icons: sources.icons(),

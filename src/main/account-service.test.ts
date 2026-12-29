@@ -20,6 +20,7 @@ const cipher: Cipher = {
 const writeText = vi.fn<(text: string) => Promise<void>>()
 const copySecret = vi.fn<(text: string) => Promise<void>>()
 const onAccountsEdited = vi.fn<(siteId: string, usernames: readonly string[]) => void>()
+const onAccountGone = vi.fn<(accountId: string) => void>()
 
 let dir: string
 let sites: Site[]
@@ -41,7 +42,8 @@ beforeEach(async () => {
       return done
     },
     clipboard: { writeText, copySecret },
-    onAccountsEdited
+    onAccountsEdited,
+    onAccountGone
   })
 })
 
@@ -101,6 +103,16 @@ describe('저장', () => {
   ])('저장하지 않는다: %s', async (_name, raw) => {
     expect((await service.save(raw)).ok).toBe(false)
     expect(store.list('a')).toEqual([])
+  })
+
+  test('등록하지 않은 주소에도 저장하고, 등록한 사이트의 주소나 잘못된 주소에는 저장하지 않는다', async () => {
+    const siteId = 'web:https://login.example.net'
+    const id = await add({ siteId })
+    expect(service.list(siteId)).toMatchObject({ ok: true, value: [{ id, siteId }] })
+    expect((await service.remove(id)).ok).toBe(true)
+    for (const bad of ['web:https://a.example.com', 'web:https://x.example.net/path', 'web:']) {
+      expect((await service.save(input({ siteId: bad }))).ok).toBe(false)
+    }
   })
 
   test('길이 안내에 입력한 값을 넣지 않는다', async () => {
@@ -202,5 +214,17 @@ describe('복사', () => {
     const copied = await service.copyPassword(id)
     expect(copied.ok).toBe(false)
     expect(JSON.stringify(copied)).not.toContain(PASSWORD)
+  })
+})
+
+describe('로그인을 버려야 하는 계정', () => {
+  test('지우거나 아이디를 바꾸면 알리고, 비밀번호만 바꾸면 알리지 않는다', async () => {
+    const id = await add()
+    await service.save(input({ id, password: 'other-pw' }))
+    expect(onAccountGone).not.toHaveBeenCalled()
+    await service.save(input({ id, username: 'park', password: '' }))
+    expect(onAccountGone.mock.calls).toEqual([[id]])
+    await service.remove(id)
+    expect(onAccountGone.mock.calls).toEqual([[id], [id]])
   })
 })

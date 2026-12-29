@@ -154,7 +154,7 @@ test('"개발 화면으로 전환"은 같은 이름의 개발 사이트 탭을 �
   await expect.poll(visibleViews).toEqual([false, true])
 })
 
-test('열어 둔 개발 탭은 보던 화면 그대로 다시 보여 준다', async () => {
+test('열어 둔 개발 탭이 이미 같은 화면이면 다시 불러오지 않는다', async () => {
   await saveSites(devSite(), prodSite())
   await start()
   await openSite('d', devUrl())
@@ -162,6 +162,8 @@ test('열어 둔 개발 탭은 보던 화면 그대로 다시 보여 준다', as
   await ready(`${devUrl()}two`)
   await inSite(app, `${devUrl()}two`, 'window.marker = 1')
   await openSite('p', prodUrl())
+  await shell.evaluate((url) => window.hub.openSite('p', url), `${prodUrl()}two`)
+  await ready(`${prodUrl()}two`)
   await switchButton().click()
   await expect.poll(visibleViews).toEqual([true, false])
   expect(await inSite(app, `${devUrl()}two`, 'window.marker ?? null')).toBe(1)
@@ -264,6 +266,58 @@ test('등록하지 않은 주소는 임시 탭으로 열린다', async () => {
   await shell.getByLabel('현재 주소').fill('고치는 중')
   await shell.getByLabel('현재 주소').press('Escape')
   await expect(shell.getByLabel('현재 주소')).toHaveValue(url)
+})
+
+test('임시 탭에서 입력한 주소는 그 탭에서 열리고, 사이트의 탭에서는 새 임시 탭으로 열린다', async () => {
+  await saveSites(devSite())
+  await start()
+  await openSite('d', devUrl())
+  const enter = async (url: string): Promise<void> => {
+    await shell.getByLabel('현재 주소').fill(url)
+    await shell.getByLabel('현재 주소').press('Enter')
+    await ready(url)
+  }
+  const first = `${prod.url}/other/`
+  await enter(first)
+  expect(await tabSites()).toEqual(['d', null])
+  await inSite(app, first, "document.cookie = 'login=yes; path=/'")
+
+  // 같은 탭이라 로그인이 이어지고 뒤로 갈 수 있다.
+  const second = `${prod.url}/other/next`
+  await enter(second)
+  expect(await tabSites()).toEqual(['d', null])
+  expect(await inSite(app, second, 'document.cookie')).toContain('login=yes')
+  await shell.getByRole('button', { name: '뒤로' }).click()
+  await ready(first)
+
+  // 등록한 사이트의 주소는 그 사이트의 탭에서 열고, 임시 탭은 그대로 둔다.
+  await enter(`${devUrl()}next`)
+  const { tabs: open, activeTabId } = await state()
+  expect(open.map(({ siteId, url }) => [siteId, url])).toEqual([
+    ['d', `${devUrl()}next`],
+    [null, first]
+  ])
+  expect(activeTabId).toBe(open[0].id)
+})
+
+test('임시 탭의 주소줄에서 보고 있는 사이트를 바로 등록한다', async () => {
+  await saveSites(devSite())
+  await start()
+  const register = shell.getByRole('button', { name: '사이트로 등록' })
+  await openSite('d', devUrl())
+  await expect(register).toHaveCount(0)
+  const url = `${prod.url}/other/`
+  await shell.evaluate((target) => window.hub.submitAddress(target), url)
+  await ready(url)
+  await register.click()
+  const dialog = shell.getByRole('dialog', { name: '사이트 추가' })
+  await expect(dialog.getByLabel('주소')).toHaveValue(url)
+  await dialog.getByRole('button', { name: '저장' }).click()
+  await expect(dialog).toHaveCount(0)
+  expect((await state()).sites.map((site) => site.url)).toEqual([devUrl(), url])
+  // 이미 등록한 주소에는 버튼을 두지 않는다.
+  await expect(shell.getByLabel('현재 주소')).toHaveValue(url)
+  await expect(register).toHaveCount(0)
 })
 
 test('주소창에 검색어를 넣으면 검색 창이 열린다', async () => {

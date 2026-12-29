@@ -1,10 +1,12 @@
 import { ipcMain, type BrowserWindow, type IpcMainInvokeEvent } from 'electron'
+import { counterpartDestination, isApproved } from '../shared/counterpart'
 import { parseAlerts, type AlertSettings } from '../shared/alerts'
 import {
   SHELL_CHANNEL,
   type ContentBounds,
   type FindStep,
   type NavigateAction,
+  type TabDragStep,
   type UpdateSiteOptions
 } from '../shared/ipc-shell'
 import { resolveAddressInput } from '../shared/site-rules'
@@ -18,6 +20,8 @@ import type { AutofillController } from './autofill/controller'
 import type { BookmarkImporter } from './bookmark-import'
 import type { Downloads } from './downloads'
 import type { NotificationLog } from './notification-log'
+import type { ReportService } from './report-service'
+import type { ScreenService } from './screen-service'
 import type { SiteListTransfer } from './site-list-transfer'
 import type { SiteService } from './site-service'
 import { isRecord } from './store/list-file'
@@ -37,6 +41,8 @@ export interface ShellIpcDeps {
   readonly window: BrowserWindow
   readonly state: AppStateHolder
   readonly service: SiteService
+  readonly screens: ScreenService
+  readonly report: ReportService
   readonly accounts: AccountService
   readonly views: ViewManager
   readonly autofill: AutofillController
@@ -86,6 +92,10 @@ function toAction(value: unknown): NavigateAction {
   return known ? (value as NavigateAction) : reject('action')
 }
 
+function toDragStep(value: unknown): TabDragStep {
+  return value === 'tear' || value === 'move' || value === 'drop' ? value : reject('step')
+}
+
 function toFindStep(value: unknown): FindStep {
   const known = typeof value === 'string' && Object.hasOwn(FIND_STEPS, value)
   return known ? (value as FindStep) : reject('step')
@@ -119,6 +129,26 @@ function openSplit(target: SplitTarget, { sites, service, views, state }: ShellI
   views.split(target)
 }
 
+/** 보던 화면을 상대 환경에서 연다. 주소는 화면이 보낸 값이 아니라 지금 탭에서 계산한다. */
+function openCounterpart(
+  tabId: string,
+  siteId: string,
+  expectedUrl: string | undefined,
+  { sites, service, views, state }: ShellIpcDeps
+): void {
+  const tabs = views.tabs()
+  const tab = tabs.find(({ id }) => id === tabId)
+  const destination = tab && counterpartDestination(tab, siteId, sites(), tabs)
+  if (!destination) return state.setNotice('상대 환경의 사이트를 열 수 없습니다.')
+  // 묻는 동안 화면이 이동했으면 확인받지 않은 주소다.
+  const env = sites().find(({ id }) => id === destination.siteId)?.env
+  if (env === undefined || !isApproved(destination.url, env, expectedUrl)) {
+    return state.setNotice('보던 화면이 바뀌어 열지 않았습니다. 다시 눌러 주세요.')
+  }
+  const opened = service.open(destination.siteId, destination.url)
+  if (!opened.ok) state.setNotice(opened.reason)
+}
+
 function toTarget(value: unknown): ImportTarget {
   if (!isRecord(value)) return reject('target')
   const { project, env } = value
@@ -143,9 +173,11 @@ function submitAddress(input: string, { service, views, sites }: ShellIpcDeps): 
   const target = resolveAddressInput(input, sites(), views.activeTab()?.siteId ?? undefined)
   switch (target.kind) {
     case 'site':
+      // 다른 계정의 탭에서 그 사이트의 주소를 넣으면 그 계정으로 본다.
+      if (views.loadInAccountTab(target.siteId, target.url)) return { ok: true, value: null }
       return service.open(target.siteId, target.url)
     case 'temp':
-      views.openTemp(target.url)
+      views.enterTemp(target.url)
       return { ok: true, value: null }
     case 'search':
       return { ok: false, reason: '주소가 아닙니다. 사이트 이름은 검색에서 찾으세요.' }
@@ -161,8 +193,11 @@ async function takeCapture(views: ViewManager): Promise<Result<string>> {
     : { ok: true, value: png }
 }
 
-function viewHandlers({ service, state, views, accounts, theme, capture }: ShellIpcDeps): Record<string, Handler> {
+function viewHandlers(deps: ShellIpcDeps): Record<string, Handler> {
+  const { service, state, views, accounts, theme, capture, report } = deps
   return {
+    [SHELL_CHANNEL.getReport]: () => report.build(),
+    [SHELL_CHANNEL.copyReport]: (text) => report.copy(text),
     [SHELL_CHANNEL.listAccounts]: (siteId) => accounts.list(text(siteId, 'siteId')),
     [SHELL_CHANNEL.getState]: () => state.snapshot(),
     [SHELL_CHANNEL.setContentBounds]: (bounds) => views.setBounds(toBounds(bounds)),
@@ -219,6 +254,12 @@ function updateHandlers({ updater, autoStart }: ShellIpcDeps): Record<string, Ha
 function commandHandlers(deps: ShellIpcDeps): Record<string, Handler> {
   const { service, state, views, autofill } = deps
   return {
+    [SHELL_CHANNEL.openAccountTab]: (siteId, accountId) =>
+      service.openAccount(
+        text(siteId, 'siteId'),
+        accountId === null ? null : text(accountId, 'accountId')
+      ),
+    [SHELL_CHANNEL.goHome]: () => views.goHome(),
     [SHELL_CHANNEL.openSite]: (siteId, url) => {
       const opened = service.open(
         text(siteId, 'siteId'),
@@ -228,10 +269,17 @@ function commandHandlers(deps: ShellIpcDeps): Record<string, Handler> {
     },
     [SHELL_CHANNEL.openSplit]: (target) => openSplit(toSplitTarget(target), deps),
     [SHELL_CHANNEL.endSplit]: (id) => views.endSplit(text(id, 'tabId')),
+    [SHELL_CHANNEL.openCounterpart]: (tabId, siteId, url) => {
+      const expected = url === undefined ? undefined : text(url, 'url')
+      openCounterpart(text(tabId, 'tabId'), text(siteId, 'siteId'), expected, deps)
+    },
     [SHELL_CHANNEL.activateTab]: (id) => views.activate(id === null ? null : text(id, 'tabId')),
     [SHELL_CHANNEL.closeTab]: async (id) => {
       await views.close(text(id, 'tabId'))
     },
+    [SHELL_CHANNEL.dragTab]: (id, step) => views.drag(text(id, 'tabId'), toDragStep(step)),
+    [SHELL_CHANNEL.placeTab]: (id, before) =>
+      views.place(text(id, 'id'), before === null ? null : text(before, 'before')),
     [SHELL_CHANNEL.navigate]: (action) => views.navigate(toAction(action)),
     [SHELL_CHANNEL.submitAddress]: (input) => submitAddress(text(input, 'text'), deps),
     // 사이트 정보의 형식은 저장소가 검사하고 이유를 돌려준다.
@@ -248,6 +296,18 @@ function commandHandlers(deps: ShellIpcDeps): Record<string, Handler> {
     [SHELL_CHANNEL.dismissNotice]: () => undefined,
     [SHELL_CHANNEL.setChatSite]: (siteId) =>
       deps.setChatSite(siteId === null ? null : text(siteId, 'siteId'))
+  }
+}
+
+function screenHandlers({ screens, state }: ShellIpcDeps): Record<string, Handler> {
+  return {
+    // 요청의 형식과 주소는 service가 검사하고 이유를 돌려준다.
+    [SHELL_CHANNEL.saveScreen]: (request) => screens.save(request),
+    [SHELL_CHANNEL.removeScreen]: (id) => screens.remove(text(id, 'screenId')),
+    [SHELL_CHANNEL.openScreen]: (id) => {
+      const opened = screens.open(text(id, 'screenId'))
+      if (!opened.ok) state.setNotice(opened.reason)
+    }
   }
 }
 
@@ -287,5 +347,6 @@ export function registerShellIpc(deps: ShellIpcDeps): void {
   register(notificationHandlers(deps), () => undefined)
   register(commandHandlers(deps), () => deps.state.clearNotices())
   register(accountHandlers(deps), () => deps.state.clearNotices())
+  register(screenHandlers(deps), () => deps.state.clearNotices())
   register(bookmarkHandlers(deps), () => deps.state.clearNotices())
 }

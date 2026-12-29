@@ -1,14 +1,26 @@
 import { join } from 'node:path'
-import type { BrowserWindow, WebContents, WebPreferences } from 'electron'
+import { session, type BaseWindow, type WebContents, type WebPreferences } from 'electron'
+import { TEMP_TAB_ARG } from '../../shared/ipc-site'
 import { parseWebUrl } from '../../shared/url-match'
 import { confirmLeave } from '../native-dialogs'
 import { isMailLink, isNavigationAllowed } from './navigation-policy'
+import { isAccountSpace } from './tab-profile'
 
 /** 이동하다가 다른 이동으로 바뀐 경우. 오류가 아니다. */
 const ERR_ABORTED = -3
 
 export function partitionFor(siteId: string): string {
   return `persist:site-${siteId}`
+}
+
+/** 로그인 공간의 정보를 모두 지운다. */
+export async function clearPartition(partition: string): Promise<void> {
+  const target = session.fromPartition(partition)
+  // 진행 중인 응답이 지운 뒤에 쿠키를 다시 쓰지 않게 한다.
+  await target.closeAllConnections()
+  await target.clearStorageData()
+  await Promise.all([target.clearCache(), target.clearAuthCache()])
+  await target.cookies.flushStore()
 }
 
 /** 화면마다 마지막으로 연 웹 주소. 팝업은 띄운 화면의 주소로 시작한다. */
@@ -33,19 +45,22 @@ export function webUrlOf(contents: WebContents): string {
   return parseWebUrl(url) ? url : (lastWebUrls.get(contents) ?? '')
 }
 
-/** 탭과 그 탭이 띄운 팝업이 함께 쓴다. 임시 탭에는 계정을 다루지 않으므로 preload를 넣지 않는다. */
-export function sitePreferences(siteId: string | null, tabId: string): WebPreferences {
+/**
+ * 탭과 그 탭이 띄운 팝업이 함께 쓴다. 임시 탭에는 window.siteHub만 주지 않는다.
+ * spaceId는 임시 탭과 다른 계정으로 연 탭의 로그인 공간이다. 등록한 사이트의 보통 탭은
+ * 사이트마다 하나를 쓴다.
+ */
+export function sitePreferences(siteId: string | null, spaceId: string): WebPreferences {
   const scope =
     siteId === null
-      ? { partition: `temp-${tabId}` }
-      : {
-          partition: partitionFor(siteId),
-          preload: join(__dirname, '../preload/site.js'),
-          // 로그인 화면이 frame 안에 있는 사이트가 있다. 어느 frame에 채울지는 controller가 정한다.
-          nodeIntegrationInSubFrames: true
-        }
+      ? { partition: `temp-${spaceId}`, additionalArguments: [TEMP_TAB_ARG] }
+      : { partition: isAccountSpace(spaceId) ? spaceId : partitionFor(siteId) }
   return {
     ...scope,
+    preload: join(__dirname, '../preload/site.js'),
+    // 로그인 화면이 frame 안에 있는 사이트가 있다. 어느 frame에 채울지는 controller가 정한다.
+    // 단축키도 입력이 있는 frame에서 알려야 한다.
+    nodeIntegrationInSubFrames: true,
     contextIsolation: true,
     sandbox: true,
     nodeIntegration: false,
@@ -64,7 +79,7 @@ const CRASHED = '화면이 예기치 않게 종료되었습니다.'
 export interface ContentsWatcher {
   readonly isPopup: boolean
   /** 나갈지 묻는 창을 띄울 창. */
-  readonly window: BrowserWindow
+  readonly window: BaseWindow
   /** 화면이 이동했다. 문서가 바뀌지 않은 이동이면 sameDocument가 true다. */
   onNavigated(url: string, sameDocument: boolean): void
   onNotice(notice: string): void
@@ -77,6 +92,35 @@ export interface ContentsWatcher {
   onCrashed(message: string): void
   /** 나갈지 묻는 창을 띄우기 직전. */
   onAskLeave?(): void
+}
+
+/** 화면을 새 창에서 탭으로 옮기면 알림을 받을 곳이 바뀐다. 처리를 다시 걸지 않고 받을 곳만 바꾼다. */
+export function switchableWatcher(first: ContentsWatcher): {
+  readonly watcher: ContentsWatcher
+  switchTo(next: ContentsWatcher): void
+} {
+  let current = first
+  const watcher: ContentsWatcher = {
+    get isPopup() {
+      return current.isPopup
+    },
+    get window() {
+      return current.window
+    },
+    onNavigated: (...move) => current.onNavigated(...move),
+    onNotice: (notice) => current.onNotice(notice),
+    onMail: (url) => current.onMail(url),
+    onStarted: () => current.onStarted?.(),
+    onFailed: (failure) => current.onFailed?.(failure),
+    onCrashed: (message) => current.onCrashed(message),
+    onAskLeave: () => current.onAskLeave?.()
+  }
+  return {
+    watcher,
+    switchTo: (next) => {
+      current = next
+    }
+  }
 }
 
 /** 탭과 팝업의 화면에 똑같이 거는 처리. */

@@ -1,5 +1,6 @@
 import { createContext, useContext, useState } from 'react'
 import type { Env, IconColor, Site } from '../../../shared/types'
+import { webOriginOf } from '../../../shared/web-account'
 import { siteLabel } from '../home-model'
 
 export const ENV_NAME: Record<Env, string> = { dev: '개발', prod: '운영', common: '공통' }
@@ -49,7 +50,7 @@ export function SiteIcon({ site }: { readonly site: Site }) {
 export function SiteTarget({ site }: { readonly site: Site }) {
   return (
     <div className="site-target" role="group" aria-label="대상 사이트">
-      <EnvBadge env={site.env} />
+      {webOriginOf(site.id) === null && <EnvBadge env={site.env} />}
       <div>
         <strong>{siteLabel(site)}</strong>
         <span>{site.url}</span>
@@ -57,3 +58,7 @@ export function SiteTarget({ site }: { readonly site: Site }) {
     </div>
   )
 }
+
+/** 다른 계정으로 연 탭은 이름 뒤에 계정을 붙여 내 탭과 가린다. */
+export const withAccount = (name: string, account: string | undefined): string =>
+  account === undefined ? name : `${name} · ${account}`

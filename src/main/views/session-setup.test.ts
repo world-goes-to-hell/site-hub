@@ -133,14 +133,14 @@ beforeEach(() => {
 type RequestHandler = NonNullable<Parameters<Session['setPermissionRequestHandler']>[0]>
 type CheckHandler = NonNullable<Parameters<Session['setPermissionCheckHandler']>[0]>
 
-function protect(siteId: string | null) {
+function protect(siteId: string | null, quiet?: boolean) {
   let onRequest: RequestHandler | null = null
   let onCheck: CheckHandler | null = null
   const target = {
     setPermissionRequestHandler: (handler: RequestHandler) => (onRequest = handler),
     setPermissionCheckHandler: (handler: CheckHandler) => (onCheck = handler)
   }
-  guard.protect(target as unknown as Session, siteId)
+  guard.protect(target as unknown as Session, siteId, quiet)
   return {
     request: (permission: string, details: object): Promise<boolean> =>
       new Promise((resolve) =>
@@ -264,4 +264,10 @@ describe('인증서 오류', () => {
     expect(await ask()).toBe(true)
     expect(confirmCertificate).toHaveBeenCalledTimes(1)
   })
+})
+
+test('다른 계정의 로그인 공간은 알림을 켠 사이트라도 알림 권한을 주지 않는다', async () => {
+  const { request, check } = protect('d', true)
+  expect(await request('notifications', {})).toBe(false)
+  expect(check('notifications', ORIGIN)).toBe(false)
 })

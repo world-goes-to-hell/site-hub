@@ -39,8 +39,11 @@ export interface SessionGuardDeps {
 }
 
 export interface SessionGuard {
-  /** 로그인 공간에 권한 정책을 건다. siteId가 null이면 임시 탭이다. */
-  protect(target: Session, siteId: string | null): void
+  /**
+   * 로그인 공간에 권한 정책을 건다. siteId가 null이면 임시 탭이다.
+   * quiet면 알림을 주지 않는다. 다른 계정의 소식이 내 알림에 섞인다.
+   */
+  protect(target: Session, siteId: string | null, quiet?: boolean): void
   /** 인증서 오류가 있어도 열지 정한다. siteId는 화면을 띄운 탭의 사이트다. */
   trustCertificate(
     problem: CertificateProblem & { readonly error: string },
@@ -119,14 +122,16 @@ class SiteSessionGuard implements SessionGuard {
 
   constructor(private readonly deps: SessionGuardDeps) {}
 
-  protect(target: Session, siteId: string | null): void {
+  protect(target: Session, siteId: string | null, quiet = false): void {
+    const isMuted = (permission: string): boolean => quiet && permission === 'notifications'
     target.setPermissionCheckHandler(
-      (_contents, permission, origin) => this.decide(permission, origin, siteId) === 'allow'
+      (_contents, permission, origin) =>
+        !isMuted(permission) && this.decide(permission, origin, siteId) === 'allow'
     )
     target.setPermissionRequestHandler((contents, permission, callback, details) => {
       const media = 'mediaTypes' in details || 'securityOrigin' in details ? details : null
       const origin = originOf(media?.securityOrigin || details.requestingUrl) ?? ''
-      const decided = this.decide(permission, origin, siteId)
+      const decided = isMuted(permission) ? 'deny' : this.decide(permission, origin, siteId)
       if (decided !== 'ask') return callback(decided === 'allow')
       void this.askMedia(origin, siteId, media?.mediaTypes ?? [], contents).then(callback)
     })

@@ -9,11 +9,15 @@ export type { AccountInput }
 export interface AccountStore {
   readonly recoveredFrom: string | null
   list(siteId: string): AccountSummary[]
+  /** 계정이 하나라도 있는 사이트의 id. */
+  siteIds(): readonly string[]
   find(id: string): AccountSummary | undefined
   save(input: AccountInput): Promise<Result<AccountSummary>>
   reveal(id: string): Promise<Result<{ username: string; password: string }>>
   remove(id: string): Promise<void>
   removeBySite(siteId: string): Promise<void>
+  /** from의 계정을 모두 to로 옮긴다. */
+  moveSite(from: string, to: string): Promise<void>
   compare(siteId: string, username: string, password: string): Promise<'new' | 'changed' | 'same'>
 }
 
@@ -139,6 +143,7 @@ export async function createAccountStore(dir: string, cipher: Cipher): Promise<A
   return {
     recoveredFrom: file.recoveredFrom,
     list: (siteId) => ofSite(siteId).map(summarize),
+    siteIds: () => [...new Set(file.items().map(({ siteId }) => siteId))],
     find(id) {
       const account = file.items().find((other) => other.id === id)
       return account && summarize(account)
@@ -164,6 +169,13 @@ export async function createAccountStore(dir: string, cipher: Cipher): Promise<A
 
     remove: (id) => discard((account) => account.id === id),
     removeBySite: (siteId) => discard((account) => account.siteId === siteId),
+    moveSite: (from, to) =>
+      file.change((accounts) => ({
+        items: accounts.map((account) =>
+          account.siteId === from ? { ...account, siteId: to } : account
+        ),
+        result: undefined
+      })),
 
     async compare(siteId, username, password) {
       const matches = ofSite(siteId).filter((account) => account.username === username.trim())

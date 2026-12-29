@@ -1,12 +1,50 @@
 import { useId } from 'react'
 import { type HomeModel, type ProjectGroup } from '../home-model'
-import { EnvBadge, SiteIcon } from './labels'
+import type { SavedScreen } from '../screen-actions'
+import type { PopupPosition } from './PopupMenu'
+import { EnvBadge, siteFullName, SiteIcon } from './labels'
 import { SiteEntry, type SiteActions } from './SiteEntry'
 
 interface HomeProps {
   readonly model: HomeModel
   readonly actions: SiteActions
+  readonly screens: readonly SavedScreen[]
+  onOpenScreen(screenId: string): void
+  onScreenMenu(screenId: string, position: PopupPosition): void
   onAdd(): void
+}
+
+type ScreenListProps = Pick<HomeProps, 'screens' | 'onOpenScreen' | 'onScreenMenu'>
+
+function ScreenList({ screens, onOpenScreen, onScreenMenu }: ScreenListProps) {
+  return (
+    <section aria-labelledby="home-screens">
+      <h2 id="home-screens">화면 바로 가기</h2>
+      <div className="common-grid">
+        {screens.map(({ screen, site }) => (
+          <div
+            key={screen.id}
+            className="site-entry card"
+            onContextMenu={(event) => {
+              event.preventDefault()
+              onScreenMenu(screen.id, { x: event.clientX, y: event.clientY })
+            }}
+          >
+            <button
+              type="button"
+              className="site-open"
+              title={`${screen.name}\n${siteFullName(site)} ${screen.path}`}
+              onClick={() => onOpenScreen(screen.id)}
+            >
+              <SiteIcon site={site} />
+              <span className="ellipsis">{screen.name}</span>
+              <span className="ellipsis screen-site">{siteFullName(site)}</span>
+            </button>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
 }
 
 function ProjectCard({ project, actions }: { project: ProjectGroup; actions: SiteActions }) {
@@ -45,7 +83,8 @@ function EmptyHome({ onAdd }: { onAdd(): void }) {
   )
 }
 
-export function Home({ model, actions, onAdd }: HomeProps) {
+export function Home(props: HomeProps) {
+  const { model, actions, screens, onAdd } = props
   const { common, projects } = model
   return (
     <div className="home">
@@ -66,6 +105,7 @@ export function Home({ model, actions, onAdd }: HomeProps) {
             </div>
           </section>
         )}
+        {screens.length > 0 && <ScreenList {...props} />}
         {projects.length > 0 && (
           <section>
             <h2>프로젝트</h2>

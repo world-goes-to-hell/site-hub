@@ -18,12 +18,16 @@ import { createCaptureOutput } from './capture'
 import { createClipboardGuard, type ClipboardGuard } from './clipboard-guard'
 import { createDownloads } from './downloads'
 import { registerShellIpc } from './ipc'
+import { createReportService } from './report-service'
 import { createNotificationLog, knownUnread } from './notification-log'
 import { confirmCertificate, confirmMedia, confirmRestart } from './native-dialogs'
 import { createQuitPath, type QuitPath, type QuitTasks } from './quit'
 import { createShellWindow, loadShellScreen } from './shell-window'
+import { closeSourceWindows } from './page-files'
+import { createShortcutRouter } from './shortcut-router'
 import { bindShortcuts, type Shortcut } from './shortcuts'
 import { createRoomClicks, type RoomClicks } from './room-clicks'
+import { createScreenService } from './screen-service'
 import { registerSiteIpc } from './site-ipc'
 import { siteListDialogs } from './site-list-dialogs'
 import { createSiteListTransfer } from './site-list-transfer'
@@ -31,6 +35,7 @@ import { createSiteService, type SiteService } from './site-service'
 import { createAccountStore, type AccountStore } from './store/account-store'
 import { safeStorageCipher } from './store/crypto'
 import { createIconStore, type IconStore } from './store/icon-store'
+import { createScreenStore, type ScreenStore } from './store/screen-store'
 import { createSettingsStore, type SettingsStore } from './store/settings-store'
 import { createSessionStore, type SessionStore } from './store/session-store'
 import { createSiteStore, type SiteStore } from './store/site-store'
@@ -40,10 +45,12 @@ import { BADGE_SIZE, createTaskbarBadge } from './taskbar-badge'
 import { createTray, type AppTray } from './tray'
 import { createUpdateCards } from './update-cards'
 import { startUpdater, unconfiguredUpdater, type Updater } from './updater'
+import { browserUserAgent } from './user-agent'
 import { createSessionGuard, type SessionGuard } from './views/session-setup'
 import { createChatDock, type ChatDock, type ChatDockDeps } from './views/chat-dock'
 import { watchFavicons } from './views/favicon-watch'
 import { webUrlOf } from './views/site-contents'
+import { createPageLog } from './views/page-log'
 import { createToastWindow } from './views/toast-window'
 import { bindEditMenu } from './views/context-menu'
 import { createViewManager, type ViewManager, type ViewManagerDeps } from './views/view-manager'
@@ -59,6 +66,7 @@ interface Stores {
   readonly settings: SettingsStore
   readonly session: SessionStore
   readonly icons: IconStore
+  readonly screens: ScreenStore
 }
 
 // 시험에서 실제 사용자 데이터를 건드리지 않도록, 개발 실행에서만 저장 경로를 바꾼다.
@@ -75,49 +83,61 @@ async function openStores(): Promise<Stores> {
     const accounts = await createAccountStore(dir, safeStorageCipher())
     const settings = await createSettingsStore(dir)
     const session = await createSessionStore(dir, safeStorageCipher())
-    return { sites, accounts, settings, session, icons: await createIconStore(dir) }
+    const screens = await createScreenStore(dir, safeStorageCipher())
+    return { sites, accounts, settings, session, screens, icons: await createIconStore(dir) }
   } catch (error) {
     const detail = error instanceof Error ? error.message : String(error)
     throw new Error(`저장한 사이트나 계정 파일을 읽지 못했습니다.\n${detail}`, { cause: error })
   }
 }
 
-function recoveryNotice({ sites, accounts }: Stores): string | null {
+function recoveryNotice({ sites, accounts, screens }: Stores): string | null {
   const describe = (name: string, backup: string | null): string[] =>
     backup ? [`${name} 파일이 손상되어 빈 목록으로 시작합니다. 원본은 ${backup}에 보관했습니다.`] : []
   const lines = [
     ...describe('사이트', sites.recoveredFrom),
-    ...describe('계정', accounts.recoveredFrom)
+    ...describe('계정', accounts.recoveredFrom),
+    ...describe('화면 바로 가기', screens.recoveredFrom)
   ]
   return lines.length > 0 ? lines.join('\n') : null
 }
 
-/**
- * 검색은 앱 화면이 처리한다. 창이나 메뉴가 열린 동안에는 뒤의 탭을 건드리지 않는다.
- * 겹쳐 열지 않는 것은 앱 화면이 판단한다. 새 탭은 앱 화면에만 있어, 탭이 없을 때의 닫기도 넘긴다.
- */
+/** 글자를 치게 되는 동작은 사이트의 입력칸에 들어가지 않게 먼저 앱 화면으로 입력을 옮긴다. */
+const TYPES_IN_SHELL: ReadonlySet<ShortcutName> = new Set<ShortcutName>([
+  'find',
+  'find-next',
+  'find-previous',
+  'focus-address',
+  'new-tab',
+  'bookmark',
+  'downloads'
+])
+
 function shortcutRunner(
+  window: BrowserWindow,
   views: ViewManager,
   state: AppStateHolder,
-  forward: (name: ShortcutName) => void
+  send: (name: ShortcutName) => void
 ): (shortcut: Shortcut) => void {
-  return (shortcut) => {
-    if (shortcut === 'search') return forward('search')
-    if (views.isOverlayOpen()) return
-    if (shortcut === 'reopen-tab') return views.reopen()
-    const tabId = views.activeTabId()
-    if (tabId === null) return shortcut === 'close-tab' ? forward('close-tab') : undefined
-    if (shortcut === 'find' || shortcut === 'capture') return forward(shortcut)
-    state.clearNotices()
-    if (shortcut === 'close-tab') void views.close(tabId)
-    else views.navigate(shortcut)
-  }
+  return createShortcutRouter({
+    views,
+    window: {
+      close: () => window.close(),
+      toggleFullScreen: () => window.setFullScreen(!window.isFullScreen())
+    },
+    forward: (name) => {
+      if (TYPES_IN_SHELL.has(name) && !window.isDestroyed()) window.webContents.focus()
+      send(name)
+    },
+    clearNotices: () => state.clearNotices()
+  })
 }
 
 function accountService(
   { sites, accounts }: Stores,
   service: SiteService,
   autofill: AutofillController,
+  views: ViewManager,
   guard: ClipboardGuard
 ) {
   return createAccountService({
@@ -125,7 +145,8 @@ function accountService(
     accounts,
     inOrder: (task) => service.inOrder(task),
     clipboard: { writeText: systemClipboard.writeText, copySecret: guard.copySecret },
-    onAccountsEdited: (siteId, usernames) => autofill.forgetPrompts(siteId, usernames)
+    onAccountsEdited: (siteId, usernames) => autofill.forgetPrompts(siteId, usernames),
+    onAccountGone: (accountId) => views.closeAccount(accountId)
   })
 }
 
@@ -161,6 +182,7 @@ type ViewHooks = Pick<
   | 'onArrange'
   | 'onCloseSite'
   | 'onFound'
+  | 'onTabDrop'
   | 'zoom'
 > & { openSite: SiteService['open'] }
 
@@ -291,9 +313,13 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     openPath: (path) => shell.openPath(path),
     showInFolder: (path) => shell.showItemInFolder(path)
   })
+  // 오류 제보에 담을 것을 모은다. 메모리에만 두고 화면을 새로 열면 비운다.
+  const pageLog = createPageLog()
+  app.on('web-contents-created', (_event, contents) => pageLog.watch(contents))
   // 사이트와 임시 탭의 session은 화면을 만들 때 생기므로 그때마다 연결한다.
   app.on('session-created', (session) => {
     session.on('will-download', (_event, item) => downloads.track(item))
+    pageLog.watchRequests(session)
   })
   const badge = createTaskbarBadge(window, (bitmap) =>
     nativeImage.createFromBitmap(bitmap, { width: BADGE_SIZE, height: BADGE_SIZE, scaleFactor: 2 })
@@ -307,10 +333,12 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     {
       sites: () => sites.list(),
       tabs: () => views.tabs(),
+      screens: () => stores.screens.list(),
       activeTabId: () => views.activeTabId(),
       split: () => views.splitPair(),
       savePrompt: () => autofill.savePrompt(),
       accountChoice: () => autofill.accountChoice(),
+      accountsId: () => autofill.accountsId(),
       chatSiteId: () => chosenChatSite(stores),
       chatUnread: () => chat.unreadCount(),
       icons: () => stores.icons.iconsFor(stores.sites.list()),
@@ -349,6 +377,7 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     onArrange: (place) => chat.arrange(place),
     onCloseSite: (siteId) => chat.closeSite(siteId),
     onFound: (result) => send(SHELL_EVENT.findResult, result),
+    onTabDrop: (drop) => send(SHELL_EVENT.tabDrop, drop),
     zoom: {
       saved: (siteId) => stores.settings.zoomOf(siteId),
       save: (siteId, factor) => {
@@ -367,14 +396,25 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     onChange: () => state.changed(),
     onNotice: (notice) => state.setNotice(notice)
   })
-  const runShortcut = shortcutRunner(views, state, (name) => {
-    // 찾을 글자가 사이트의 입력칸에 들어가지 않게 먼저 앱 화면으로 입력을 옮긴다.
-    if (name === 'find' && !window.isDestroyed()) window.webContents.focus()
+  const runShortcut = shortcutRunner(window, views, state, (name) =>
     send(SHELL_EVENT.shortcut, name)
-  })
+  )
   bindShortcuts(window.webContents, runShortcut)
   bindEditMenu(window.webContents)
-  const service = createSiteService({ sites, accounts, views, onChange: changed })
+  const service = createSiteService({
+    sites,
+    accounts,
+    views,
+    screens: stores.screens,
+    onChange: changed
+  })
+  const screens = createScreenService({
+    store: stores.screens,
+    sites: () => sites.list(),
+    tabs: () => views.tabs(),
+    open: (siteId, url) => service.open(siteId, url),
+    changed: () => state.changed()
+  })
   const openSite = (siteId: string, url?: string): void => {
     const opened = service.open(siteId, url)
     if (!opened.ok) state.setNotice(opened.reason)
@@ -406,6 +446,7 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     onClose: (id, stamp) => alerts.closed(id, stamp)
   })
   window.once('closed', () => toasts.destroy())
+  window.once('closed', closeSourceWindows)
   const clicks = createRoomClicks<Electron.WebContents>({
     send: (contents, room, id) => {
       if (!contents.isDestroyed()) contents.send(SITE_CHANNEL.openRoom, room, id)
@@ -415,13 +456,14 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
   const alerts = createAlerts<Electron.WebContents>({
     settings: () => stores.settings.alerts(),
     siteOf: (contents) => {
+      // 다른 계정의 알림은 내 알림에 섞지 않는다.
+      if (views.isAccountScreen(contents)) return null
       const id = siteOfContents(contents)
       return sites.list().find((site) => site.id === id) ?? null
     },
     isWatching: (contents) =>
-      !window.isDestroyed() &&
-      window.isFocused() &&
-      (views.isShown(contents) || chat.isShown(contents)),
+      views.isWatched(contents) ||
+      (!window.isDestroyed() && window.isFocused() && chat.isShown(contents)),
     open: (target) => {
       focusWindow(window)
       if (!target) return
@@ -433,8 +475,22 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
   registerSiteIpc(autofill, alerts, clicks)
   guardCertificates(siteOfContents, sessionGuard)
   const guard = createClipboardGuard(systemClipboard)
-  const edits = accountService(stores, service, autofill, guard)
-  const ipc = { window, state, service, accounts: edits, views, autofill }
+  const edits = accountService(stores, service, autofill, views, guard)
+  const report = createReportService({
+    sites: () => sites.list(),
+    activeTab: () => views.tabs().find(({ id }) => id === views.activeTabId()) ?? null,
+    problems: () => {
+      const tab = views.activeTab()
+      // 탭의 contents는 자동 입력에 필요한 형태로 좁혀 두었을 뿐 WebContents다.
+      return tab
+        ? pageLog.problems(tab.contents as Electron.WebContents)
+        : { errors: [], requests: [] }
+    },
+    write: (text) => systemClipboard.writeText(text),
+    version: () => app.getVersion(),
+    now: () => new Date()
+  })
+  const ipc = { window, state, service, screens, report, accounts: edits, views, autofill }
   const bookmarks = bookmarkImporter(sites, service)
   const inOrder = <T>(task: () => Promise<T>): Promise<T> => service.inOrder(task)
   const siteList = createSiteListTransfer({ sites, inOrder, ...siteListDialogs(window) })
@@ -488,7 +544,10 @@ function openRoom(
   { siteId, room, messageId, contents }: NonNullable<OpenTarget>
 ): boolean {
   const active = views.activeTab()
-  const activeContents = active?.siteId === siteId ? (active.contents as Electron.WebContents) : null
+  const activeContents =
+    active?.siteId === siteId && !views.isAccountScreen(active.contents)
+      ? (active.contents as Electron.WebContents)
+      : null
   const tab = contents.isDestroyed() ? null : views.tabOf(contents)
   const tell = (target: Electron.WebContents): boolean => {
     clicks.deliver(target, room, messageId)
@@ -623,7 +682,10 @@ applyUserDataOverride()
 if (!app.requestSingleInstanceLock()) {
   app.quit()
 } else {
-  app.setAppUserModelId(APP_ID)
+  // Windows는 식별자가 같은 바로 가기의 아이콘을 작업 표시줄에 쓴다. 개발 실행이 알림을 띄우면 Electron 바로 가기가
+  // 시작 메뉴에 생기므로, 설치한 앱과 식별자를 나눈다.
+  app.setAppUserModelId(app.isPackaged ? APP_ID : `${APP_ID}.dev`)
+  app.userAgentFallback = browserUserAgent(app.userAgentFallback)
   // 기본 메뉴의 단축키는 창을 닫거나 앱 화면을 새로고침하고 확대한다. 필요한 것은 shortcuts.ts가 처리한다.
   Menu.setApplicationMenu(null)
   app.on('window-all-closed', () => app.quit())

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import type { AccountSummary, Result, Site } from '../../../shared/types'
+import { webOriginOf } from '../../../shared/web-account'
 import { useAccounts, useRequest } from '../account-requests'
 import { AccountFields, EMPTY_DRAFT, type AccountDraft } from './AccountFields'
 import { AccountList, type AccountRowActions, type Copied, type CopyField } from './AccountList'
@@ -33,7 +34,15 @@ function useAccountDialog(siteId: string, onClose: () => void) {
   const [deleting, setDeleting] = useState<AccountSummary | null>(null)
   const [copied, setCopied] = useCopied()
 
+  const openTab = async ({ id }: AccountSummary): Promise<void> => {
+    const opened = await send(
+      () => window.hub.openAccountTab(siteId, id),
+      '탭을 열지 못했습니다. 다시 시도하세요.'
+    )
+    if (opened) onClose()
+  }
   const actions: AccountRowActions = {
+    openTab: webOriginOf(siteId) === null ? (account) => void openTab(account) : undefined,
     async fill({ id }) {
       const filled = await send(
         () => window.hub.fillAccount(id),

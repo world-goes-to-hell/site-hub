@@ -334,13 +334,22 @@ class Dock implements ChatDock {
     })
     contents.on('will-navigate', (event) => this.divert(event, contents))
     contents.on('page-title-updated', () => this.setUnread(unreadFromTitle(contents.getTitle())))
-    bindShortcuts(contents, (shortcut) => {
-      if (contents.isDestroyed()) return
-      if (shortcut === 'search') deps.onSearch()
-      else if (shortcut === 'close-tab') {
-        if (this.open) this.toggle()
-      } else if (isPageCommand(shortcut)) deps.runCommand(contents, siteId, shortcut)
-    })
+    bindShortcuts(
+      contents,
+      (shortcut) => {
+        if (contents.isDestroyed()) return
+        if (shortcut === 'search') deps.onSearch()
+        else if (shortcut === 'close-tab') {
+          if (this.open) this.toggle()
+        } else if (isPageCommand(shortcut)) deps.runCommand(contents, siteId, shortcut)
+      },
+      {
+        pageKeys: true,
+        // 탭을 다루는 키는 채팅에 할 일이 없으므로 페이지에 둔다.
+        handles: (shortcut) =>
+          shortcut === 'search' || shortcut === 'close-tab' || isPageCommand(shortcut)
+      }
+    )
   }
 
   /** 안 읽은 수는 알 수 없게 되므로 지우고, 닫혀 있어도 다시 시도한다. */

@@ -45,3 +45,11 @@ describe('나란히 보기', () => {
     expect(splitTargets(tabs[2], [tabs[2]], sites)).toEqual([])
   })
 })
+
+it('상대 환경 사이트라도 다른 계정으로 연 탭은 고를 수 있다', () => {
+  const tabs = [
+    { id: 't1', siteId: 'd1' },
+    { id: 't2', siteId: 'p1', account: '김' }
+  ]
+  expect(splitTargets(tabs[0], tabs, sites)).toContainEqual({ kind: 'tab', id: 't2' })
+})

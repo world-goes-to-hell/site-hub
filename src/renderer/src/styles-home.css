@@ -186,3 +186,11 @@
   font-size: 12px;
   overflow-wrap: anywhere;
 }
+
+/* 화면 바로 가기 카드의 둘째 줄. 어느 사이트의 화면인지 적는다. */
+.card .site-open > .screen-site {
+  margin-top: -6px;
+  font-size: 12px;
+  font-weight: 400;
+  opacity: 0.7;
+}

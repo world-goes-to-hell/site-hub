@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent, type KeyboardEvent, type MouseEvent } from 'react'
 import type { NavigateAction, TabState } from '../../../shared/ipc-shell'
+import { useShortcut } from '../hooks'
 import { Icon, type IconName } from './icons'
 import { EnvBadge } from './labels'
 import type { PopupPosition } from './PopupMenu'
@@ -13,12 +14,20 @@ interface AddressBarProps {
   onHome(): void
   /** 고쳐서 입력한 주소나 검색어. */
   onSubmit(text: string): void
-  /** 등록한 사이트의 탭이 아니면 null이고 버튼이 없다. */
+  /** 보고 있는 화면을 사이트로 등록한다. 등록할 수 없거나 이미 등록했으면 null이고 버튼이 없다. */
+  readonly onRegister: (() => void) | null
+  /** 보고 있는 화면의 바로 가기. 저장할 수 없는 화면이면 null이고 버튼이 없다. */
+  readonly screen: { readonly saved: boolean; show(): void } | null
+  /** 개발 화면에서 같은 곳을 운영에서 연다. 운영 사이트가 없으면 null이고 버튼이 없다. */
+  readonly onOpenProd: ((position: PopupPosition) => void) | null
+  /** 계정을 저장할 수 없는 화면이면 null이고 버튼이 없다. */
   readonly accounts: { readonly open: boolean; show(): void } | null
   /** 옆에 놓을 화면이 없으면 null이고 버튼이 없다. */
   readonly split: { readonly active: boolean; toggle(position: PopupPosition): void } | null
   /** 보고 있는 사이트 화면을 캡처한다. */
   onCapture(): void
+  /** 보고 있는 화면의 오류 제보 글과 캡처를 함께 연다. */
+  onReport(): void
 }
 
 interface ToolButtonProps {
@@ -62,6 +71,12 @@ function AddressMarks({ tab }: { readonly tab: TabState | null }) {
 function useAddressDraft(url: string) {
   const [draft, setDraft] = useState<string | null>(null)
   const ref = useRef<HTMLInputElement>(null)
+  useShortcut((name) => {
+    if (name !== 'focus-address') return
+    ref.current?.focus()
+    // 이미 초점이 있어도 전체를 다시 고른다.
+    ref.current?.select()
+  })
   const inputProps = {
     ref,
     value: draft ?? url,
@@ -88,11 +103,12 @@ function useAddressDraft(url: string) {
   return { draft, finish, inputProps }
 }
 
-type CurrentAddressProps = Pick<AddressBarProps, 'tab' | 'onNavigate' | 'onSubmit'> & {
+type CurrentAddressProps = Pick<AddressBarProps, 'tab' | 'onNavigate' | 'onSubmit' | 'onRegister'> & {
   readonly focus: boolean
 }
 
-function CurrentAddress({ tab, focus, onNavigate, onSubmit }: CurrentAddressProps) {
+function CurrentAddress(props: CurrentAddressProps) {
+  const { tab, focus, onNavigate, onSubmit, onRegister } = props
   const { draft, finish, inputProps } = useAddressDraft(tab?.url ?? '')
   const submit = (event: FormEvent): void => {
     event.preventDefault()
@@ -124,6 +140,17 @@ function CurrentAddress({ tab, focus, onNavigate, onSubmit }: CurrentAddressProp
           {tab.zoom}%
         </button>
       )}
+      {onRegister && (
+        <button
+          type="button"
+          className="register-chip"
+          title="왼쪽 목록에 추가합니다  Ctrl+D"
+          onClick={onRegister}
+        >
+          <Icon name="plus" />
+          사이트로 등록
+        </button>
+      )}
     </form>
   )
 }
@@ -140,6 +167,23 @@ function AccountButton({ open, show }: NonNullable<AddressBarProps['accounts']>)
       onClick={show}
     >
       <Icon name="key" />
+    </button>
+  )
+}
+
+function ScreenButton({ saved, show }: NonNullable<AddressBarProps['screen']>) {
+  const label = saved ? '화면 바로 가기 수정' : '이 화면을 바로 가기로 저장'
+  return (
+    <button
+      type="button"
+      className="icon-button screen-button"
+      aria-label={label}
+      title={`${label} (Ctrl+D)`}
+      aria-haspopup="dialog"
+      data-saved={saved}
+      onClick={show}
+    >
+      <Icon name="star" />
     </button>
   )
 }
@@ -164,7 +208,8 @@ function SplitButton({ active, toggle }: NonNullable<AddressBarProps['split']>) 
 }
 
 export function AddressBar(props: AddressBarProps) {
-  const { tab, focusKey, accounts, split, onCapture, onNavigate, onHome, onSubmit } = props
+  const { tab, focusKey, accounts, split, onCapture, onNavigate, onHome } = props
+  const { onSubmit, onRegister, onOpenProd, screen, onReport } = props
   return (
     <div className="toolbar" role="toolbar" aria-label="이동">
       <div className="tools">
@@ -200,9 +245,24 @@ export function AddressBar(props: AddressBarProps) {
         focus={focusKey !== null}
         onNavigate={onNavigate}
         onSubmit={onSubmit}
+        onRegister={onRegister}
       />
       {tab && (
         <div className="tool-right">
+          {onOpenProd && (
+            <button
+              type="button"
+              className="register-chip"
+              title="보던 화면을 운영에서 엽니다"
+              onClick={(event) => {
+                const { left, bottom } = event.currentTarget.getBoundingClientRect()
+                onOpenProd({ x: left, y: bottom + 4 })
+              }}
+            >
+              운영에서 열기
+            </button>
+          )}
+          {screen && <ScreenButton {...screen} />}
           <button
             type="button"
             className="icon-button"
@@ -212,6 +272,15 @@ export function AddressBar(props: AddressBarProps) {
             onClick={onCapture}
           >
             <Icon name="capture" />
+          </button>
+          <button
+            type="button"
+            className="icon-button"
+            aria-label="오류 제보"
+            title="오류 제보: 화면 캡처와 오류 내용을 함께 만듭니다"
+            onClick={onReport}
+          >
+            <Icon name="report" />
           </button>
           {split && <SplitButton {...split} />}
           {accounts && <AccountButton {...accounts} />}

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { isOriginChange } from '../../../shared/site-rules'
 import type { Result, Site, SiteInput } from '../../../shared/types'
-import { emptyForm, formOf, toSiteInput } from '../site-form'
+import { draftForm, emptyForm, formOf, toSiteInput, type SiteDraft, type SiteForm } from '../site-form'
 import { SiteTarget } from './labels'
 import { ModalDialog } from './ModalDialog'
 import { OriginChangeDialog } from './OriginChangeDialog'
@@ -10,6 +10,7 @@ import { SiteFields } from './SiteFields'
 interface SiteDialogProps {
   /** null이면 새 사이트를 추가한다. */
   readonly site: Site | null
+  readonly draft?: SiteDraft
   readonly groups: string[]
   onClose(): void
   /** 새 사이트를 추가할 때만 쓴다. */
@@ -84,8 +85,13 @@ function Footer({ busy, onImport, onCancel }: FooterProps) {
   )
 }
 
-export function SiteDialog({ site, groups, onClose, onImport }: SiteDialogProps) {
-  const [form, setForm] = useState(() => (site ? formOf(site) : emptyForm()))
+function initialForm(site: Site | null, draft: SiteDraft | undefined): SiteForm {
+  if (site) return formOf(site)
+  return draft ? draftForm(draft) : emptyForm()
+}
+
+export function SiteDialog({ site, draft, groups, onClose, onImport }: SiteDialogProps) {
+  const [form, setForm] = useState(() => initialForm(site, draft))
   const { busy, error, setError, asking, setAsking, save } = useSaveSite(site, onClose)
   const submit = (): void => {
     const input = toSiteInput(form)

@@ -5,7 +5,7 @@ import { expect, test, type ElectronApplication, type Locator, type Page } from 
 import type { AppState } from '../src/shared/ipc-shell'
 import { startFixture, type Fixture } from './fixtures/server'
 import { clickIn, inSite, launchApp, pressIn, tryInSite, typeInto } from './helpers'
-import { natives, popups, stubNatives } from './popup-helpers'
+import { moveToTab, natives, popups, stubNatives } from './popup-helpers'
 
 const PASSWORD = 'pw-1'
 
@@ -56,6 +56,9 @@ const saveBar = (): Locator => shell.getByRole('region', { name: '계정 저장'
 const choiceBar = (): Locator => shell.getByRole('region', { name: '계정 고르기' })
 const shown = (url: string, js: string): Promise<unknown> => tryInSite(app, url, js)
 const wait = (): Promise<void> => shell.waitForTimeout(600)
+/** 등록하지 않은 주소를 연 임시 탭의 수. */
+const outsideTabs = async (): Promise<number> =>
+  (await state()).tabs.filter(({ siteId }) => siteId === null).length
 const popupCount = async (): Promise<number> => (await popups(app)).length
 const popupUrls = async (): Promise<string[]> => (await popups(app)).map(({ url }) => url).sort()
 
@@ -158,10 +161,10 @@ test('팝업에는 앱이나 Node를 다루는 API가 없고, 창 옵션으로�
   await expect.poll(() => shown(`${urlA()}doc`, 'document.readyState')).toBe('complete')
   const exposed = "['hub', 'require', 'process', 'ipcRenderer', 'module'].filter((k) => k in window)"
   expect(await inSite(app, `${urlA()}doc`, exposed)).toEqual([])
-  const look = await app.evaluate(({ BrowserWindow }, url) => {
-    const popup = BrowserWindow.getAllWindows().find(({ webContents }) => webContents.getURL() === url)
+  const look = await app.evaluate(({ BaseWindow, BrowserWindow }) => {
+    const popup = BaseWindow.getAllWindows().find((window) => !(window instanceof BrowserWindow))
     return { visible: popup?.isVisible(), opacity: popup?.getOpacity() }
-  }, `${urlA()}doc`)
+  })
   expect(look).toEqual({ visible: true, opacity: 1 })
 })
 
@@ -201,9 +204,9 @@ test('링크는 누르는 방법과 주소에 따라 열리는 곳이 다르다'
   const links = `${urlA()}links`
   const other = `${urlA()}other`
   const closeAll = async (): Promise<void> => {
-    await app.evaluate(({ BrowserWindow }) =>
-      BrowserWindow.getAllWindows()
-        .filter(({ webContents }) => !webContents.getURL().endsWith('/renderer/index.html'))
+    await app.evaluate(({ BaseWindow, BrowserWindow }) =>
+      BaseWindow.getAllWindows()
+        .filter((window) => !(window instanceof BrowserWindow))
         .forEach((window) => window.destroy())
     )
     await expect.poll(popupCount).toBe(0)
@@ -216,9 +219,11 @@ test('링크는 누르는 방법과 주소에 따라 열리는 곳이 다르다'
   await clickIn(app, links, '#same', ['control'])
   await expect.poll(popupUrls).toEqual([other])
   await closeAll()
-  await clickIn(app, links, '#outside')
-  await clickIn(app, links, '#outside', ['control'])
-  await expect.poll(async () => (await natives(app)).opened).toEqual(Array(2).fill('http://localhost:1/x'))
+  for (const [count, keys] of [[1, []], [2, ['control']]] as const) {
+    await clickIn(app, links, '#outside', [...keys])
+    await expect.poll(outsideTabs).toBe(count)
+    await open('A', links)
+  }
   expect(await popupCount()).toBe(0)
   // Shift를 누르면 새 창(new-window)이므로 외부 주소도 앱 안에서 연다.
   await clickIn(app, links, '#same', ['shift'])
@@ -227,7 +232,8 @@ test('링크는 누르는 방법과 주소에 따라 열리는 곳이 다르다'
   await inSite(app, links, "document.getElementById('outside').href = 'http://localhost:1/shift'; true")
   await clickIn(app, links, '#outside', ['shift'])
   await expect.poll(popupCount).toBe(1)
-  expect((await natives(app)).opened).toHaveLength(2)
+  expect(await outsideTabs()).toBe(2)
+  expect((await natives(app)).opened).toEqual([])
 })
 
 test('메일 주소는 메일 프로그램에 넘기고, 웹 주소가 아니면 열지 않는다', async () => {
@@ -309,8 +315,8 @@ test('팝업이 띄운 창에도 같은 규칙을 쓰고, 띄운 팝업이 닫�
   await popUp(homeA(), `${urlA()}one`)
   await popUp(`${urlA()}one`, `${urlA()}two`, 'two')
   await inSite(app, `${urlA()}two`, `window.open('http://localhost:1/x'); window.open('${urlB()}'); true`)
-  await expect.poll(async () => (await natives(app)).opened).toEqual(['http://localhost:1/x'])
-  await expect.poll(async () => (await state()).tabs.map((tab) => tab.siteId)).toEqual(['A', 'B'])
+  await expect.poll(async () => (await state()).tabs.map((tab) => tab.siteId)).toEqual(['A', null, 'B'])
+  expect((await natives(app)).opened).toEqual([])
   await inSite(app, `${urlA()}one`, 'setTimeout(() => close()); true')
   await expect.poll(popupUrls).toEqual([`${urlA()}two`])
   // 띄운 탭이 이동해도 팝업은 남는다.
@@ -421,7 +427,7 @@ for (const name of ['login', 'login-close']) {
   })
 }
 
-test('임시 탭의 팝업은 로그인 공간만 같이 쓰고, 채우지도 묻지도 않는다', async () => {
+test('임시 탭의 팝업은 로그인 공간을 같이 쓰고, 등록한 사이트의 계정은 쓰지 않는다', async () => {
   const temp = `${second.url}/temp/home`
   const login = `${second.url}/temp/login`
   await saveAccount('userA')
@@ -438,6 +444,79 @@ test('임시 탭의 팝업은 로그인 공간만 같이 쓰고, 채우지도 �
   await popUp(temp, `${urlA()}login`, 'other')
   await wait()
   expect(await values(`${urlA()}login`)).toEqual(['', ''])
+})
+
+test('새 창을 탭으로 옮기면 쓰던 내용과 띄운 화면과의 연결이 남는다', async () => {
+  await open('A', homeA())
+  await inSite(app, homeA(), OPEN_APPROVAL)
+  const approval = `${urlA()}approval`
+  await expect.poll(popupUrls).toEqual([approval])
+  await inSite(app, approval, "window.draft = '쓰던 글'; document.title = '결재 상신'; true")
+  await moveToTab(app)
+  await expect.poll(popupCount).toBe(0)
+
+  const { tabs, activeTabId } = await state()
+  expect(tabs.map(({ siteId, url }) => [siteId, url])).toEqual([
+    ['A', homeA()],
+    ['A', approval]
+  ])
+  expect(activeTabId).toBe(tabs[1].id)
+  const kept = "[window.draft, document.getElementById('method').textContent, window.opener !== null].join()"
+  expect(await inSite(app, approval, kept)).toBe('쓰던 글,POST,true')
+  await expect.poll(() => shown(approval, 'document.visibilityState')).toBe('visible')
+  // 공통 업무 사이트의 탭이어도 탭 줄에 화면 제목으로 보인다.
+  const bar = shell.getByRole('navigation', { name: '열린 탭' })
+  await expect(bar.getByText('결재 상신', { exact: true })).toBeVisible()
+
+  // 사이트를 다시 열면 원래 탭이다. 원래 탭을 닫아도 옮긴 탭은 남는다.
+  await shell.evaluate(() => window.hub.openSite('A'))
+  expect((await state()).activeTabId).toBe(tabs[0].id)
+  await shell.evaluate((id) => window.hub.closeTab(id), tabs[0].id)
+  expect((await state()).tabs.map(({ url }) => url)).toEqual([approval])
+
+  // 옮긴 탭의 단축키는 탭의 것이고, 띄우는 새 창도 같은 로그인을 쓴다.
+  await shell.evaluate((id) => window.hub.activateTab(id), tabs[1].id)
+  await popUp(approval, `${urlA()}one`)
+  await pressIn(app, approval, 'W', ['control'])
+  await expect.poll(async () => (await state()).tabs.length).toBe(0)
+  await expect.poll(popupCount).toBe(0)
+})
+
+test('임시 탭의 새 창을 옮겨도 로그인이 이어지고, 화면이 스스로 닫히면 탭도 닫힌다', async () => {
+  const temp = `${second.url}/temp/`
+  await shell.evaluate((url) => window.hub.submitAddress(url), temp)
+  await expect.poll(() => shown(temp, 'document.readyState')).toBe('complete')
+  await inSite(app, temp, "document.cookie = 'login=yes; path=/'; true")
+  const child = `${second.url}/child/`
+  await popUp(temp, child)
+  await moveToTab(app)
+  await expect.poll(popupCount).toBe(0)
+  const [first] = (await state()).tabs
+  await shell.evaluate((id) => window.hub.closeTab(id), first.id)
+  expect(await inSite(app, child, 'document.cookie')).toContain('login=yes')
+  const next = `${second.url}/next/`
+  // 옮긴 화면의 창 이름이 pop이라, 같은 이름을 쓰면 자기 화면이 이동한다.
+  await popUp(child, next, 'pop2')
+  expect(await inSite(app, next, 'document.cookie')).toContain('login=yes')
+  await inSite(app, child, 'setTimeout(() => window.close()); true')
+  await expect.poll(async () => (await state()).tabs.length).toBe(0)
+})
+
+test('사이트를 지우면 옮겨 온 탭도 닫힌다', async () => {
+  await open('A', homeA())
+  await popUp(homeA(), `${urlA()}one`)
+  await moveToTab(app)
+  await expect.poll(async () => (await state()).tabs.length).toBe(2)
+  await shell.evaluate(() => window.hub.deleteSite('A'))
+  await expect.poll(async () => (await state()).tabs.length).toBe(0)
+})
+
+test('페이지가 새 창의 크기와 자리를 바꿀 수 있다', async () => {
+  await open('A', homeA())
+  await popUp(homeA(), `${urlA()}one`)
+  expect(await inSite(app, `${urlA()}one`, '[innerWidth, innerHeight].join()')).toBe('500,400')
+  await inSite(app, `${urlA()}one`, 'resizeTo(700, 600); true')
+  await expect.poll(() => shown(`${urlA()}one`, '[outerWidth, outerHeight].join()')).toBe('700,600')
 })
 
 test('앱 창을 닫으면 팝업도 닫히고 앱이 끝난다', async () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   findDevCounterpart,
+  findProdCounterpart,
   isOriginChange,
   resolveAddressInput,
   validateSiteInput
@@ -188,6 +189,14 @@ describe('findDevCounterpart', () => {
 
   it('개발 사이트가 없으면 none이다', () => {
     expect(findDevCounterpart('prod', [prod, other])).toEqual({ kind: 'none' })
+  })
+
+  it('개발 사이트에서는 운영 사이트를 같은 방식으로 찾는다', () => {
+    expect(findProdCounterpart('dev', [prod, admin, dev, other])).toEqual({
+      kind: 'one',
+      siteId: 'prod'
+    })
+    expect(findProdCounterpart('prod', [prod, dev])).toEqual({ kind: 'none' })
   })
 
   it('프로젝트가 없거나 자신이 운영이 아니면 none이다', () => {

@@ -8,17 +8,20 @@ import {
   type KeyboardEvent,
   type SyntheticEvent
 } from 'react'
+import type { Screen } from '../../../shared/screens'
 import type { Site } from '../../../shared/types'
 import { siteLabel } from '../home-model'
 import { fadeAway } from '../motion'
 import { paletteItems, type PaletteItem } from '../search'
 import { Icon } from './icons'
-import { EnvBadge, SiteIcon } from './labels'
+import { EnvBadge, siteFullName, SiteIcon } from './labels'
 
 interface SearchPaletteProps {
   readonly sites: readonly Site[]
+  readonly screens: readonly Screen[]
   readonly initialQuery: string
   onOpenSite(site: Site): void
+  onOpenScreen(screenId: string): void
   onOpenAddress(text: string): void
   onClose(): void
 }
@@ -72,6 +75,16 @@ function ItemContent({ item }: { readonly item: PaletteItem }) {
     )
   }
   const { site } = item
+  if (item.kind === 'screen') {
+    return (
+      <>
+        <Icon name="star" />
+        <span className="palette-name ellipsis">{item.screen.name}</span>
+        <span className="palette-url ellipsis">{siteFullName(site)}</span>
+        <EnvBadge env={site.env} />
+      </>
+    )
+  }
   return (
     <>
       <SiteIcon site={site} />
@@ -89,6 +102,11 @@ interface ResultListProps {
   onChoose(item: PaletteItem): void
 }
 
+function itemKey(item: PaletteItem): string {
+  if (item.kind === 'site') return item.site.id
+  return item.kind === 'screen' ? `screen-${item.screen.id}` : 'address'
+}
+
 function ResultList({ id, items, selected, onChoose }: ResultListProps) {
   const current = useRef<HTMLLIElement>(null)
   useEffect(() => {
@@ -98,7 +116,7 @@ function ResultList({ id, items, selected, onChoose }: ResultListProps) {
     <ul id={id} role="listbox" aria-label="검색 결과">
       {items.map((item, index) => (
         <li
-          key={item.kind === 'site' ? item.site.id : 'address'}
+          key={itemKey(item)}
           ref={index === selected ? current : undefined}
           id={`${id}-${index}`}
           role="option"
@@ -115,15 +133,18 @@ function ResultList({ id, items, selected, onChoose }: ResultListProps) {
 }
 
 export function SearchPalette(props: SearchPaletteProps) {
-  const { sites, initialQuery, onOpenSite, onOpenAddress, onClose } = props
+  const { sites, screens, initialQuery, onOpenSite, onOpenScreen, onOpenAddress, onClose } = props
   const [query, setQuery] = useState(initialQuery)
-  const items = paletteItems(query, sites)
+  const items = paletteItems(query, sites, screens)
   const { selected, reset, onKeyDown } = useSelection(items.length)
   const { ref, inputRef, syncClosed, requestClose } = usePaletteDialog(onClose)
   const listId = useId()
 
-  const choose = (item: PaletteItem): void =>
-    item.kind === 'site' ? onOpenSite(item.site) : onOpenAddress(item.text)
+  const choose = (item: PaletteItem): void => {
+    if (item.kind === 'site') return onOpenSite(item.site)
+    if (item.kind === 'screen') return onOpenScreen(item.screen.id)
+    onOpenAddress(item.text)
+  }
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     if (items[selected]) choose(items[selected])

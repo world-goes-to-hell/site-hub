@@ -1,4 +1,4 @@
-import type { Result, Site, SiteInput } from './types'
+import type { Env, Result, Site, SiteInput } from './types'
 import { canonicalScope, defaultScope, isPathInScope, matchSite, parseWebUrl } from './url-match'
 
 export type AddressResolution =
@@ -110,17 +110,31 @@ export function resolveAddressInput(
   return resolveBareAddress(input, scope)
 }
 
-export function findDevCounterpart(siteId: string, sites: readonly Site[]): DevCounterpart {
+/** from 환경의 siteId와 같은 프로젝트인 to 환경의 사이트. 이름이 같은 것이 하나면 그것이다. */
+function counterpartOf(
+  siteId: string,
+  sites: readonly Site[],
+  from: Env,
+  to: Env
+): DevCounterpart {
   const self = sites.find((site) => site.id === siteId)
-  if (!self || self.env !== 'prod' || self.project === null) return { kind: 'none' }
-  const devs = sites
-    .filter((site) => site.env === 'dev' && site.project === self.project)
+  if (!self || self.env !== from || self.project === null) return { kind: 'none' }
+  const others = sites
+    .filter((site) => site.env === to && site.project === self.project)
     .sort((x, y) => x.order - y.order)
-  if (devs.length === 0) return { kind: 'none' }
-  const sameName = devs.filter((site) => site.name === self.name)
+  if (others.length === 0) return { kind: 'none' }
+  const sameName = others.filter((site) => site.name === self.name)
   return sameName.length === 1
     ? { kind: 'one', siteId: sameName[0].id }
-    : { kind: 'list', siteIds: devs.map((site) => site.id) }
+    : { kind: 'list', siteIds: others.map((site) => site.id) }
+}
+
+export function findDevCounterpart(siteId: string, sites: readonly Site[]): DevCounterpart {
+  return counterpartOf(siteId, sites, 'prod', 'dev')
+}
+
+export function findProdCounterpart(siteId: string, sites: readonly Site[]): DevCounterpart {
+  return counterpartOf(siteId, sites, 'dev', 'prod')
 }
 
 /** 해석할 수 없으면 바뀐 것으로 본다. 저장한 비밀번호가 새 서버로 가지 않게 한다. */

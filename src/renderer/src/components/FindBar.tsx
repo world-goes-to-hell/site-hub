@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react'
 import type { FindResult } from '../../../shared/ipc-shell'
+import { useShortcut } from '../hooks'
 import { Icon } from './icons'
 
 interface FindBarProps {
@@ -34,6 +35,10 @@ export function FindBar({ focusKey, onClose }: FindBarProps) {
   const move = (step: 'next' | 'previous'): void => {
     if (text) void window.hub.findInPage(text, step)
   }
+  useShortcut((name) => {
+    if (name === 'find-next') move('next')
+    if (name === 'find-previous') move('previous')
+  })
   const onKeyDown = (event: KeyboardEvent): void => {
     // 한글을 조합하는 중의 Enter는 글자를 마치는 것이다.
     if (event.nativeEvent.isComposing) return

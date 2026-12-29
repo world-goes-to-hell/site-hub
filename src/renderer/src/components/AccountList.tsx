@@ -11,6 +11,8 @@ export interface Copied {
 
 export interface AccountRowActions {
   fill(account: AccountSummary): void
+  /** 로그인 공간을 따로 쓰는 탭에서 연다. 등록하지 않은 주소의 계정에는 없다. */
+  readonly openTab?: (account: AccountSummary) => void
   copy(account: AccountSummary, field: CopyField): void
   edit(account: AccountSummary): void
   remove(account: AccountSummary): void
@@ -21,6 +23,7 @@ const COPY_NOTE: Record<CopyField, string> = {
   username: '아이디를 복사했습니다.',
   password: '비밀번호를 복사했습니다. 30초 뒤 클립보드에서 지웁니다.'
 }
+const OPEN_HINT = '지금 로그인을 둔 채, 이 계정으로 로그인하는 탭을 새로 엽니다.'
 const FILL_HINT = '지금 화면의 로그인 칸에 채웁니다. 로그인 버튼은 누르지 않습니다.'
 
 interface AccountRowProps {
@@ -61,6 +64,11 @@ function AccountRow({ account, copied, busy, actions }: AccountRowProps) {
       <div className="account-actions">
         {copyButton('username')}
         {copyButton('password')}
+        {actions.openTab && (
+          <button type="button" title={OPEN_HINT} disabled={busy} onClick={() => actions.openTab?.(account)}>
+            새 탭에서 열기
+          </button>
+        )}
         <button type="button" disabled={busy} onClick={() => actions.edit(account)}>
           수정
         </button>

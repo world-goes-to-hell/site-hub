@@ -43,7 +43,17 @@ export function AccountFields({ draft, onChange }: AccountFieldsProps) {
       </div>
       <div className="field">
         <label htmlFor={`${id}-username`}>아이디</label>
-        <input {...field('username')} autoComplete="off" spellCheck={false} />
+        <input
+          {...field('username')}
+          autoComplete="off"
+          spellCheck={false}
+          aria-describedby={editing ? `${id}-username-hint` : undefined}
+        />
+        {editing && (
+          <p id={`${id}-username-hint`} className="field-hint">
+            아이디를 바꾸면 이 계정으로 연 탭은 닫힙니다.
+          </p>
+        )}
       </div>
       <div className="field">
         <label htmlFor={`${id}-password`}>비밀번호</label>

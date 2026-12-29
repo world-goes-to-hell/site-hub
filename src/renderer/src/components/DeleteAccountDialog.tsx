@@ -42,7 +42,7 @@ export function DeleteAccountDialog(props: DeleteAccountDialogProps) {
       <SiteTarget site={site} />
       <p>
         아이디 <strong>{account.username}</strong>의 저장한 비밀번호를 지웁니다. 되돌릴 수
-        없습니다.
+        없습니다. 이 계정으로 연 탭이 있으면 닫힙니다.
       </p>
     </ModalDialog>
   )

@@ -437,7 +437,7 @@ test('iframe은 감싼 화면이 같은 사이트일 때만 채운다', async ()
   }
 })
 
-test('임시 탭에서는 채우지도 묻지도 않는다', async () => {
+test('임시 탭이 등록한 사이트의 주소로 가면 채우지도 묻지도 않는다', async () => {
   const url = `${second.url}/other/login`
   await shell.evaluate((address) => window.hub.submitAddress(address), url)
   await expect.poll(() => shown(url, 'document.readyState')).toBe('complete')

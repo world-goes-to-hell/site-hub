@@ -3,7 +3,7 @@ import type { ContentBounds, TabState } from '../../../shared/ipc-shell'
 import type { Site } from '../../../shared/types'
 import { placeOf, useStored } from '../hooks'
 import { siteLabel } from '../home-model'
-import { EnvBadge } from './labels'
+import { EnvBadge, withAccount } from './labels'
 
 interface SplitViewProps {
   readonly left: TabState
@@ -63,7 +63,7 @@ interface PaneHeadProps {
 
 /** 운영 쪽은 머리 전체가 경고 띠다. */
 function PaneHead({ tab, site, active, onActivate, onKeep }: PaneHeadProps) {
-  const name = site ? siteLabel(site) : tab.title || tab.url
+  const name = withAccount(site ? siteLabel(site) : tab.title || tab.url, tab.account)
   const isProd = tab.screenEnv === 'prod'
   return (
     <header

@@ -3,8 +3,10 @@ import type { AccountChoice, SavePrompt } from '../../shared/ipc-shell'
 import { SITE_CHANNEL, screenKey, type Credential, type FillOptions } from '../../shared/ipc-site'
 import { ACCOUNT_LIMITS, type Result, type Site } from '../../shared/types'
 import { canAutofill } from '../../shared/url-match'
+import { webAccountId, webOriginOf } from '../../shared/web-account'
 import type { AccountStore } from '../store/account-store'
 import { fail, isFilled, isRecord } from '../store/list-file'
+import { isSameOrganization } from '../views/same-site'
 
 /** WebFrameMain에서 쓰는 부분. */
 export interface SiteFrame {
@@ -34,11 +36,13 @@ export interface SiteTab {
   readonly parent?: SiteTab
   /** 저장 확인을 띄울 곳이 없는 화면(빠른 채팅). 채우기만 한다. */
   readonly fillOnly?: boolean
+  /** 다른 계정으로 연 탭이면 고른 계정이고, 새로 로그인이면 null이다. 보통 탭에는 없다. */
+  readonly accountId?: string | null
 }
 
 export interface AutofillDeps {
   sites(): readonly Site[]
-  readonly accounts: Pick<AccountStore, 'list' | 'reveal' | 'compare' | 'save'>
+  readonly accounts: Pick<AccountStore, 'list' | 'siteIds' | 'reveal' | 'compare' | 'save'>
   /** 열려 있는 탭이나 팝업의 화면이 아니면 null이다. */
   tabOf(contents: SiteContents): SiteTab | null
   activeTab(): SiteTab | null
@@ -66,6 +70,8 @@ export interface AutofillController {
   /** 보고 있는 탭의 것만 돌려준다. 비밀번호는 넣지 않는다. */
   savePrompt(): SavePrompt | null
   accountChoice(): AccountChoice | null
+  /** 보고 있는 탭에서 관리할 계정이 붙은 id. 등록한 사이트의 id이거나 web-account의 id다. */
+  accountsId(): string | null
 }
 
 /** 자동 입력을 해도 되는 것으로 확인된 화면. */
@@ -74,6 +80,7 @@ interface Place {
   readonly screenId: string
   /** 저장 제안을 보여 줄 탭. 로그인 직후 팝업이 닫혀도 남는다. */
   readonly owner: SiteTab
+  /** 계정이 붙은 id. 임시 탭이면 web-account의 id다. */
   readonly siteId: string
   readonly contents: SiteContents
   readonly frame: SiteFrame
@@ -140,6 +147,19 @@ function liveUrl(contents: SiteContents, frame: SiteFrame | null): string | null
   }
 }
 
+/** 묻지 않고 채울 계정. 고른 계정이 있는 탭은 그것만, 보통 탭은 하나뿐일 때다. */
+function automaticAccount({ accountId }: SiteTab, ids: readonly string[]): string | null {
+  if (accountId === undefined) return ids.length === 1 ? ids[0] : null
+  return accountId !== null && ids.includes(accountId) ? accountId : null
+}
+
+/** url의 화면에서 siteId의 계정을 써도 되는지 본다. */
+function isOwnUrl(url: string, siteId: string, sites: readonly Site[]): boolean {
+  return webOriginOf(siteId) === null
+    ? canAutofill(url, siteId, sites)
+    : webAccountId(url, sites) === siteId
+}
+
 function mainFrameOf(contents: SiteContents): SiteFrame | null {
   try {
     return contents.mainFrame
@@ -167,9 +187,10 @@ class SiteAutofill implements AutofillController {
     const place = this.locate(contents, frame)
     if (!place) return
     this.remember(place)
-    const accounts = this.deps.accounts.list(place.siteId)
-    if (accounts.length !== 1) return this.deps.onChange()
-    const sent = await this.deliver(place, accounts[0].id, false)
+    const ids = this.deps.accounts.list(place.siteId).map(({ id }) => id)
+    const picked = automaticAccount(place.owner, ids)
+    if (picked === null) return this.deps.onChange()
+    const sent = await this.deliver(place, picked, false)
     if (!sent.ok && sent.reason !== LEFT_LOGIN) this.deps.onNotice(sent.reason)
   }
 
@@ -265,22 +286,45 @@ class SiteAutofill implements AutofillController {
 
   accountChoice(): AccountChoice | null {
     const tab = this.deps.activeTab()
-    if (!tab || this.dismissed.has(tab.id)) return null
+    // 계정을 골라 연 탭은 다른 계정을 권하지 않는다.
+    if (!tab || this.dismissed.has(tab.id) || typeof tab.accountId === 'string') return null
     const siteId = this.onScreen(tab)?.siteId
     const accounts = siteId === undefined ? [] : this.deps.accounts.list(siteId)
-    return siteId !== undefined && accounts.length > 1 ? { siteId, accounts } : null
+    // 새로 로그인 탭은 하나뿐이어도 채우지 않았으므로 고를 수 있게 보여 준다.
+    const least = tab.accountId === null ? 1 : 2
+    return siteId !== undefined && accounts.length >= least ? { siteId, accounts } : null
   }
 
-  /** 등록한 사이트의 탭이나 팝업의 main frame이고, 지금 주소가 그 사이트의 것일 때만 돌려준다. */
+  accountsId(): string | null {
+    const tab = this.deps.activeTab()
+    if (!tab || tab.siteId !== null) return tab?.siteId ?? null
+    const { accounts } = this.deps
+    const url = liveUrl(tab.contents, mainFrameOf(tab.contents))
+    const own = url === null ? null : webAccountId(url, this.deps.sites())
+    if (url === null || own === null || accounts.list(own).length > 0) return own
+    // 로그인 화면의 주소가 따로 있는 사이트에서도 저장한 계정을 찾을 수 있게 한다.
+    const related = accounts.siteIds().find((id) => {
+      const origin = webOriginOf(id)
+      return origin !== null && isSameOrganization(new URL(url), [origin])
+    })
+    return related ?? own
+  }
+
+  /**
+   * 등록한 사이트의 탭이나 팝업이고, 지금 주소가 그 사이트의 것일 때만 돌려준다.
+   * 임시 탭이면 등록하지 않은 주소일 때만이고, 계정은 그 주소의 origin에 붙는다.
+   */
   private locate(contents: SiteContents, frame: SiteFrame | null): Place | null {
     const tab = this.deps.tabOf(contents)
     const url = liveUrl(contents, frame)
-    if (!tab || tab.siteId === null || !frame || url === null) return null
-    const { id: screenId, siteId, parent: owner = tab } = tab
+    if (!tab || !frame || url === null) return null
+    const { id: screenId, parent: owner = tab } = tab
     const sites = this.deps.sites()
+    const siteId = tab.siteId ?? webAccountId(url, sites)
+    if (siteId === null) return null
     // 로그인 frame을 감싼 화면도 이 사이트의 것이어야 한다. 같은 출처에 경로로 나눈 사이트가 있다.
     const urls = [url, ...outerFrames(frame).map((outer) => outer.url)]
-    return urls.every((each) => canAutofill(each, siteId, sites))
+    return urls.every((each) => isOwnUrl(each, siteId, sites))
       ? { screenId, owner, siteId, contents, frame, url }
       : null
   }
@@ -333,7 +377,8 @@ class SiteAutofill implements AutofillController {
   /** 제출한 탭(팝업이면 띄운 탭)이 열려 있고, 제출한 주소가 여전히 그 사이트의 것인지 본다. */
   private isCurrent({ owner, siteId, url }: Place): boolean {
     const tab = this.deps.tabOf(owner.contents)
-    return tab?.id === owner.id && tab.siteId === siteId && canAutofill(url, siteId, this.deps.sites())
+    const holder = webOriginOf(siteId) === null ? siteId : null
+    return tab?.id === owner.id && tab.siteId === holder && isOwnUrl(url, siteId, this.deps.sites())
   }
 
   /** 보고 있는 탭에서 묻는 중인 값. */

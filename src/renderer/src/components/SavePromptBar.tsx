@@ -1,5 +1,6 @@
 import type { SavePrompt } from '../../../shared/ipc-shell'
 import type { Site } from '../../../shared/types'
+import { webAccountSite } from '../../../shared/web-account'
 import { Icon } from './icons'
 import { siteFullName } from './labels'
 
@@ -21,7 +22,7 @@ function accountName({ label, username }: SavePrompt): string {
 
 /** 로그인한 계정을 저장할지 묻는 띠. */
 export function SavePromptBar({ prompt, sites, onAnswer }: SavePromptBarProps) {
-  const site = sites.find(({ id }) => id === prompt.siteId)
+  const site = sites.find(({ id }) => id === prompt.siteId) ?? webAccountSite(prompt.siteId)
   return (
     <section className="account-bar" aria-label="계정 저장">
       <Icon name="key" />

@@ -42,12 +42,51 @@ export async function stubNatives(app: ElectronApplication, answer = 0): Promise
 export const natives = (app: ElectronApplication): Promise<Natives> =>
   app.evaluate(() => (globalThis as unknown as { natives: Natives }).natives)
 
-/** 앱 창을 뺀 나머지 창. */
+/** 사이트가 띄운 새 창. */
 export const popups = (app: ElectronApplication): Promise<PopupWindow[]> =>
-  app.evaluate(({ BrowserWindow }) =>
-    BrowserWindow.getAllWindows()
-      // 닫히는 중인 창은 화면이 먼저 없어진다.
-      .filter((window) => !window.isDestroyed() && !window.webContents?.isDestroyed())
-      .filter(({ webContents }) => !webContents.getURL().endsWith('/renderer/index.html'))
-      .map((window) => ({ title: window.getTitle(), url: window.webContents.getURL() }))
+  app.evaluate(({ BaseWindow, BrowserWindow }) =>
+    BaseWindow.getAllWindows()
+      .filter((window) => !(window instanceof BrowserWindow) && !window.isDestroyed())
+      .flatMap((window) => {
+        const [view] = window.contentView.children as Electron.WebContentsView[]
+        // 닫히는 중인 창은 화면이 먼저 없어진다.
+        if (!view?.webContents || view.webContents.isDestroyed()) return []
+        return [{ title: window.getTitle(), url: view.webContents.getURL() }]
+      })
   )
+
+/** 앱 창 안쪽의 자리를 화면 좌표로 바꿔 마우스가 거기에 있는 것처럼 한다. 실제 마우스는 움직이지 않는다. */
+export async function pointAt(app: ElectronApplication, x: number, y: number): Promise<void> {
+  const moved = await app.evaluate(
+    ({ screen, BrowserWindow }, at) => {
+      const main = BrowserWindow.getAllWindows().find((window) => window.isVisible())!
+      const { x: left, y: top } = main.getContentBounds()
+      const point = { x: left + at.x, y: top + at.y }
+      const getCursorScreenPoint = (): Electron.Point => point
+      Object.assign(screen, { getCursorScreenPoint })
+      return screen.getCursorScreenPoint().x === point.x
+    },
+    { x, y }
+  )
+  if (!moved) throw new Error('마우스 자리를 바꾸지 못했습니다.')
+}
+
+/** 마지막에 뜬 창의 제목 표시줄을 잡고 움직이거나 놓은 것처럼 한다. 제목 표시줄은 Playwright로 끌 수 없다. */
+export const emitDrag = (app: ElectronApplication, event: 'will-move' | 'moved'): Promise<void> =>
+  app.evaluate(({ BaseWindow, BrowserWindow }, event) => {
+    const window = BaseWindow.getAllWindows()
+      .filter((each) => !(each instanceof BrowserWindow))
+      .sort((a, b) => a.id - b.id)
+      .at(-1)
+    if (!window) throw new Error('끌 창이 없습니다.')
+    window.emit(event, { preventDefault: () => undefined })
+  }, event)
+
+/** 마지막에 뜬 새 창을 탭 줄의 x 자리로 끌어다 놓는다. */
+export async function moveToTab(app: ElectronApplication, x = 700): Promise<void> {
+  await pointAt(app, 400, 300)
+  await emitDrag(app, 'will-move')
+  await pointAt(app, x, 20)
+  await emitDrag(app, 'will-move')
+  await emitDrag(app, 'moved')
+}

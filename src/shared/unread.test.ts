@@ -47,3 +47,9 @@ describe('tabUnread', () => {
     expect(tabUnread(tabs, sites)).toEqual([{ siteId: 'a', unread: 2 }])
   })
 })
+
+it('다른 계정으로 연 탭의 안 읽은 수는 세지 않는다', () => {
+  const site = testSite('a', 'https://ex.co.kr/')
+  const tab = { siteId: 'a', url: site.url, title: '(3) 메일', loadError: null }
+  expect(tabUnread([{ ...tab, account: '김' }], [site])).toEqual([])
+})

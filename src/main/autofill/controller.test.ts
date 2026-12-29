@@ -65,7 +65,13 @@ beforeEach(() => {
   save.mockResolvedValue({ ok: true, value: account('9') })
   autofill = createAutofillController({
     sites: () => sites,
-    accounts: { list: (siteId) => accounts.filter((a) => a.siteId === siteId), reveal, compare, save },
+    accounts: {
+      list: (siteId) => accounts.filter((a) => a.siteId === siteId),
+      siteIds: () => accounts.map(({ siteId }) => siteId),
+      reveal,
+      compare,
+      save
+    },
     tabOf: (contents) => tabs.find((tab) => tab.contents === contents) ?? null,
     activeTab: () => active,
     onChange,
@@ -635,6 +641,68 @@ describe('팝업', () => {
   })
 })
 
+describe('주소줄로 연 등록하지 않은 사이트', () => {
+  const LOGIN_NET = 'https://login.example.net/signin'
+  const NET = 'web:https://login.example.net'
+
+  test('로그인한 주소의 origin에 저장한다', async () => {
+    const tab = open(fakeTab('t', null, LOGIN_NET))
+    await submit(tab)
+    expect(autofill.savePrompt()).toMatchObject({ siteId: NET, username: 'user01', kind: 'new' })
+    tab.contents.mainFrame = fakeFrame('https://www.example.net/')
+    expect(await answer(true)).toMatchObject({ ok: true })
+    expect(save).toHaveBeenCalledWith({ siteId: NET, label: 'user01', ...CRED })
+  })
+
+  test('저장한 origin의 화면에만 채운다', async () => {
+    accounts = [account('1', NET), account('2')]
+    const tab = open(fakeTab('t', null, LOGIN_NET))
+    await found(tab)
+    expect(tab.contents.mainFrame.send).toHaveBeenCalledOnce()
+    for (const url of ['https://other.example.net/signin', 'http://login.example.net/signin', LOGIN]) {
+      const other = open(fakeTab('t', null, url))
+      await found(other)
+      expect(other.contents.mainFrame.send).not.toHaveBeenCalled()
+    }
+  })
+
+  test('등록한 사이트의 탭이 그 주소로 가도 쓰지 않는다', async () => {
+    accounts = [account('1', NET)]
+    await found(open(fakeTab('t', 'a', LOGIN_NET)))
+    await submit(open(fakeTab('t', 'a', LOGIN_NET)))
+    expect(reveal).not.toHaveBeenCalled()
+    expect(compare).not.toHaveBeenCalled()
+  })
+
+  test('묻는 동안 그 주소를 등록하면 제안을 거둔다', async () => {
+    await submit(open(fakeTab('t', null, LOGIN_NET)))
+    sites = [A, testSite('n', LOGIN_NET)]
+    expect(autofill.savePrompt()).toBeNull()
+  })
+
+  test('팝업에서 로그인하면 띄운 임시 탭에서 묻는다', async () => {
+    const tab = open(fakeTab('t', null, 'https://www.example.net/'))
+    const popup = { ...fakeTab('pop', null, LOGIN_NET), parent: tab }
+    tabs = [tab, popup]
+    await submit(popup)
+    expect(autofill.savePrompt()).toMatchObject({ siteId: NET })
+  })
+
+  test('관리할 계정은 지금 주소, 없으면 대표 도메인이 같은 주소의 것이다', () => {
+    const idAt = (url: string, siteId: string | null = null): string | null => {
+      open(fakeTab('t', siteId, url))
+      return autofill.accountsId()
+    }
+    expect(idAt('https://www.example.net/')).toBe('web:https://www.example.net')
+    accounts = [account('1', 'web:https://example.org'), account('2', NET)]
+    expect(idAt('https://www.example.net/')).toBe(NET)
+    expect(idAt(MAIN)).toBeNull()
+    expect(idAt(MAIN, 'a')).toBe('a')
+    active = null
+    expect(autofill.accountsId()).toBeNull()
+  })
+})
+
 describe('빠른 채팅 창처럼 채우기만 하는 화면', () => {
   const openPanel = (): ReturnType<typeof fakeTab> => {
     const panel = { ...fakeTab('chat', 'a'), fillOnly: true }
@@ -754,5 +822,34 @@ describe('프레임 안의 로그인 화면', () => {
     await answer(false)
     await autofill.onSubmitted(tab.contents, inner, CRED)
     expect(autofill.savePrompt()).toBeNull()
+  })
+})
+
+describe('다른 계정으로 연 탭', () => {
+  const accountTab = (accountId: string | null): ReturnType<typeof fakeTab> => {
+    const tab = { ...fakeTab('t', 'a'), accountId }
+    return open(tab)
+  }
+
+  test('계정이 여러 개여도 고른 계정만 채우고, 고르기를 띄우지 않는다', async () => {
+    accounts = [account('1'), account('2')]
+    const tab = accountTab('2')
+    await found(tab)
+    expect(reveal.mock.calls).toEqual([['2']])
+    expect(tab.contents.mainFrame.send).toHaveBeenCalledTimes(1)
+    expect(autofill.accountChoice()).toBeNull()
+  })
+
+  test('고른 계정을 지웠으면 다른 계정을 채우지 않는다', async () => {
+    const tab = accountTab('gone')
+    await found(tab)
+    expect(reveal).not.toHaveBeenCalled()
+  })
+
+  test('새로 로그인 탭은 계정이 하나여도 채우지 않고, 고르는 띠는 보여 준다', async () => {
+    const tab = accountTab(null)
+    await found(tab)
+    expect(reveal).not.toHaveBeenCalled()
+    expect(autofill.accountChoice()).toEqual({ siteId: 'a', accounts: [account('1')] })
   })
 })

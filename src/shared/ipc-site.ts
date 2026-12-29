@@ -6,6 +6,8 @@ export const SITE_CHANNEL = {
   formGone: 'site:form-gone',
   /** site -> main. 사용자가 로그인을 시도한 값(Credential). */
   submitted: 'site:submitted',
+  /** site -> main. 페이지가 쓰지 않은 단축키(PageKey). */
+  pageKey: 'site:page-key',
   /** main -> site. 채울 값(Credential)과 조건(FillOptions). */
   fill: 'site:fill',
   /** site -> main. 페이지가 넘긴 새 메시지와, 읽은 방. */
@@ -16,6 +18,18 @@ export const SITE_CHANNEL = {
   /** main -> site. 사용자가 누른 알림의 방과 메시지 id. */
   openRoom: 'site:open-room'
 } as const
+
+/** 임시 탭의 preload에 넘긴다. 페이지에 window.siteHub를 주지 않는다. */
+export const TEMP_TAB_ARG = '--site-hub-temp-tab'
+
+/** 화면에서 눌렀고 페이지가 쓰지 않은 키. */
+export interface PageKey {
+  readonly code: string
+  readonly control: boolean
+  readonly alt: boolean
+  readonly shift: boolean
+  readonly repeat: boolean
+}
 
 /** 페이지의 window.siteHub. 등록한 사이트의 최상위 화면에만 있다. */
 export interface SiteHubApi {
