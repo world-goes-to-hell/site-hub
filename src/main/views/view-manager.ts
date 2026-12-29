@@ -652,14 +652,15 @@ class SiteViews implements ViewManager {
     return tab
   }
 
-  /** 새 창에서 떼어 낸 화면을 띄운 탭의 옆에 놓는다. 화면은 다시 열지 않는다. */
-  private receive({ id, siteId, spaceId, openerId, view, handOver }: MovedPopup): void {
-    const startUrl = view.webContents.getURL()
+  /** 새 창에서 떼어 냈거나 탭으로 연 화면을 띄운 탭의 옆에 놓는다. 화면은 다시 열지 않는다. */
+  private receive({ handOver, inBackground, ...moved }: MovedPopup): void {
+    const { id, spaceId, openerId } = moved
     const account = this.spaces.profileOf(spaceId)?.label
-    const tab: Tab = { id, siteId, spaceId, account, fromPopup: true, view, startUrl }
+    const tab: Tab = { ...moved, account, fromPopup: true }
     const hooks = this.hooksOf(id)
     handOver(tabWatcher(tab, this.deps, hooks), this.keysOf(id))
     this.enroll(tab, hooks, openerId)
+    if (inBackground) return this.deps.onChange()
     this.showMainWindow()
     this.activate(id)
   }
@@ -741,13 +742,18 @@ class SiteViews implements ViewManager {
     return tab
   }
 
+  private openerOf(tabId: string, tabs: readonly Tab[]): string | undefined {
+    const openerId = tabs.find(({ id }) => id === tabId)?.openerId
+    return this.docked().find(({ id }) => id === openerId)?.id
+  }
+
   /** 앱 창에서 빠진 탭을 보고 있었으면 보여 줄 탭을 고르고, 나란히 보기를 끝낸다. before는 빠지기 전의 목록이다. */
   private leaveScreen(tabId: string, before: readonly Tab[]): boolean {
     const wasActive = this.activeId === tabId
     if (wasActive) {
       this.activeId = pairHas(this.pair, tabId)
         ? otherOf(this.pair, tabId)
-        : activeAfterClose(before, this.deps.sites(), tabId)
+        : (this.openerOf(tabId, before) ?? activeAfterClose(before, this.deps.sites(), tabId))
     }
     if (pairHas(this.pair, tabId)) {
       this.pair = null
@@ -768,7 +774,8 @@ class SiteViews implements ViewManager {
   private announce(): void {
     const active = this.findTab(this.activeId)
     // 채팅 사이트를 다른 계정으로 보는 중에는 내 계정의 빠른 채팅을 가리지 않는다.
-    const own = active && !isAccountSpace(active.spaceId) ? active.siteId : null
+    // 그 사이트가 새 탭으로 띄운 화면도 채팅이 아니다.
+    const own = active && !active.fromPopup && !isAccountSpace(active.spaceId) ? active.siteId : null
     this.deps.onArrange({ bounds: this.bounds, overlayOpen: this.overlayOpen, activeSiteId: own })
   }
 

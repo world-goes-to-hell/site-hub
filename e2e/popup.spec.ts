@@ -115,13 +115,14 @@ test('about:blank 팝업에 form을 전송하면 앱 안 창에서 열리고 ope
   expect((await state()).tabs).toHaveLength(1)
 })
 
-test('target이 _blank인 form을 POST로 전송해도 앱 안 창에서 열린다', async () => {
+test('target이 _blank인 form을 POST로 전송하면 새 탭에서 열린다', async () => {
   await open('A', homeA())
   const js = OPEN_APPROVAL.replace(/window\.popup = .*\n/, '').replaceAll('"approvalPop"', '"_blank"')
   await inSite(app, homeA(), js)
   const doc = "document.getElementById('doc').textContent"
   await expect.poll(() => shown(`${urlA()}approval`, doc)).toBe('doc-7')
-  expect(await popupCount()).toBe(1)
+  expect(await popupCount()).toBe(0)
+  expect((await state()).tabs.map(({ url }) => url)).toEqual([homeA(), `${urlA()}approval`])
 })
 
 test('본인인증처럼 다른 주소를 거쳐 돌아오는 팝업도 띄운 화면에 결과를 넘긴다', async () => {
@@ -213,12 +214,28 @@ test('링크는 누르는 방법과 주소에 따라 열리는 곳이 다르다'
   }
   await open('A', links)
 
+  const urls = async (): Promise<string[]> => (await state()).tabs.map(({ url }) => url)
+  const active = async (): Promise<string | undefined> => {
+    const { tabs, activeTabId } = await state()
+    return tabs.find(({ id }) => id === activeTabId)?.url
+  }
+  const closeOther = async (): Promise<void> => {
+    const opened = (await state()).tabs.find(({ url }) => url === other)!
+    await shell.evaluate((id) => window.hub.closeTab(id), opened.id)
+    await expect.poll(urls).toEqual([links])
+    // 띄운 탭으로 돌아간다.
+    expect(await active()).toBe(links)
+  }
+
   await clickIn(app, links, '#blank')
-  await expect.poll(popupUrls).toEqual([other])
-  await closeAll()
+  await expect.poll(urls).toEqual([links, other])
+  expect(await active()).toBe(other)
+  await closeOther()
+  // Ctrl을 누르면 보던 탭에 머문다.
   await clickIn(app, links, '#same', ['control'])
-  await expect.poll(popupUrls).toEqual([other])
-  await closeAll()
+  await expect.poll(urls).toEqual([links, other])
+  expect(await active()).toBe(links)
+  await closeOther()
   for (const [count, keys] of [[1, []], [2, ['control']]] as const) {
     await clickIn(app, links, '#outside', [...keys])
     await expect.poll(outsideTabs).toBe(count)
@@ -259,15 +276,20 @@ test('메일 주소는 메일 프로그램에 넘기고, 웹 주소가 아니면
 
 test('화면이 만든 blob은 팝업과 같은 화면에서 열리고, 다른 origin의 것은 열리지 않는다', async () => {
   const makeBlob = "URL.createObjectURL(new Blob(['<meta charset=utf-8><title>보고서</title><p>본문</p>'], { type: 'text/html' }))"
+  const blobUrl = expect.stringContaining(`blob:${second.url}/`)
   await open('P', homeP())
-  for (const args of ['', ", 'report'", ", 'sized', 'width=300,height=300'"]) {
+  // 주소에 사이트 경로가 없어도 운영 표시가 남는다.
+  await inSite(app, homeP(), `window.popup = window.open(${makeBlob}, 'sized', 'width=300,height=300'); true`)
+  await expect.poll(() => popups(app)).toEqual([{ title: '[운영] 보고서', url: blobUrl }])
+  await inSite(app, homeP(), 'window.popup.close(); true')
+  await expect.poll(popupCount).toBe(0)
+  for (const args of ['', ", 'report'"]) {
     await inSite(app, homeP(), `window.popup = window.open(${makeBlob}${args}); true`)
-    // 주소에 사이트 경로가 없어도 운영 표시가 남는다.
-    await expect.poll(() => popups(app)).toEqual([
-      { title: '[운영] 보고서', url: expect.stringContaining(`blob:${second.url}/`) }
-    ])
+    await expect
+      .poll(async () => (await state()).tabs.slice(1))
+      .toMatchObject([{ title: '보고서', url: blobUrl, screenEnv: 'prod' }])
     await inSite(app, homeP(), 'window.popup.close(); true')
-    await expect.poll(popupCount).toBe(0)
+    await expect.poll(async () => (await state()).tabs.length).toBe(1)
   }
   await open('A', homeA())
   await inSite(app, homeA(), `for (const name of ['', 'named']) {
@@ -277,6 +299,7 @@ test('화면이 만든 blob은 팝업과 같은 화면에서 열리고, 다른 o
     true`)
   await wait()
   expect(await popupCount()).toBe(0)
+  expect((await state()).tabs).toHaveLength(2)
 
   // 개발 탭이 운영 화면으로 이동한 뒤 blob을 열어도 경고 띠가 남는다.
   await open('A', `${urlP()}moved`)

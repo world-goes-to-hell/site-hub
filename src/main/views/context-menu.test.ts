@@ -20,7 +20,7 @@ const params = (change: object = {}): ContextMenuParams =>
     editFlags: flags,
     ...change
   }) as ContextMenuParams
-const context: MenuContext = { canGoBack: true, canGoForward: false, linkOpens: null }
+const context: MenuContext = { canGoBack: true, canGoForward: false, canOpenLink: false }
 const actions = (change: object, from: MenuContext = context): string[] =>
   menuEntries(params(change), from).flatMap((entry) => (entry ? [entry.action] : ['-']))
 
@@ -46,14 +46,13 @@ describe('오른쪽 클릭 메뉴', () => {
     expect(enabled).toEqual(['paste', 'select-all', 'inspect'])
   })
 
-  it('링크는 열리는 곳에 맞는 이름으로 보여 준다', () => {
+  it('링크는 새 탭으로 연다', () => {
     const link = { linkURL: 'https://atlas.example.co.kr/a' }
-    const labelOf = (linkOpens: MenuContext['linkOpens']): string | undefined =>
-      menuEntries(params(link), { ...context, linkOpens })[0]?.label
-    expect(actions(link, { ...context, linkOpens: 'tab' })).toEqual([
+    const canOpen = { ...context, canOpenLink: true }
+    expect(actions(link, canOpen)).toEqual([
       'open-link', 'copy-link', '-', 'inspect'
     ])
-    expect([labelOf('tab'), labelOf('window')]).toEqual(['새 탭으로 열기', '새 창으로 열기'])
+    expect(menuEntries(params(link), canOpen)[0]?.label).toBe('새 탭으로 열기')
   })
 
   it('열 수 없는 링크는 주소만 복사한다', () => {

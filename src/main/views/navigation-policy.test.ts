@@ -7,7 +7,8 @@ import {
   isMailLink,
   isNavigationAllowed,
   keepInSpace,
-  type WindowOpenRequest
+  type WindowOpenRequest,
+  opensAsTab
 } from './navigation-policy'
 
 const HOME = 'https://app.example.com/main/home'
@@ -39,7 +40,7 @@ describe('decideWindowOpen', () => {
     ['이름을 붙인 창', 'https://other.example.net/auth', { frameName: 'authPop' }],
     ['크기를 정한 창', 'https://other.example.net/auth', { disposition: 'new-window' }],
     ['다른 등록 사이트라도 이름을 붙인 창', B.url, { frameName: 'pop' }]
-  ])('1. %s은 앱 안의 새 창', (_name, url, overrides) => {
+  ])('1. %s은 로그인을 함께 쓰는 화면', (_name, url, overrides) => {
     expect(decide(url, overrides)).toEqual({ kind: 'child' })
   })
 
@@ -67,11 +68,11 @@ describe('decideWindowOpen', () => {
     ['등록한 사이트와 대표 도메인이 같은 주소', 'https://example.co.kr/'],
     ['현재 화면이 만든 blob', 'blob:https://app.example.com/0f0e'],
     ['대표 도메인이 같고 포트가 다른 주소', 'http://dev.example.co.kr:8080/x']
-  ])('3. %s은 앱 안의 새 창', (_name, url) => {
+  ])('3. %s은 로그인을 함께 쓰는 화면', (_name, url) => {
     expect(decide(url)).toEqual({ kind: 'child' })
   })
 
-  test('3. 임시 탭에서는 지금 화면과 대표 도메인이 같은 주소도 앱 안의 새 창', () => {
+  test('3. 임시 탭에서는 지금 화면과 대표 도메인이 같은 주소도 로그인을 함께 쓰는 화면', () => {
     const temp = 'https://www.example.org/'
     expect(decide('https://mail.example.org/', {}, null, temp)).toEqual({ kind: 'child' })
     expect(decide('https://mail.example.net/', {}, null, temp)).toEqual({ kind: 'tab' })
@@ -165,7 +166,7 @@ describe('decidePanelOpen(빠른 채팅 창)', () => {
     ['크기를 정한 창', 'https://auth.example.co.kr/', { disposition: 'new-window' }],
     ['POST', 'https://auth.example.co.kr/', { hasPostBody: true }],
     ['빈 창', 'about:blank', {}]
-  ])('%s은 탭과 같이 앱 안의 새 창', (_name, url, overrides) => {
+  ])('%s은 탭과 같이 로그인을 함께 쓰는 화면', (_name, url, overrides) => {
     expect(panel(url, overrides)).toEqual({ kind: 'child' })
   })
 
@@ -185,4 +186,13 @@ describe('keepInSpace', () => {
     expect(keepInSpace(siteTab, false)).toEqual(siteTab)
     expect(keepInSpace({ kind: 'tab' }, true)).toEqual({ kind: 'tab' })
   })
+})
+
+test('새 탭을 요청한 링크는 탭으로, 크기를 정한 팝업과 Shift+클릭은 새 창으로 연다', () => {
+  expect(['foreground-tab', 'background-tab', 'new-window', 'default'].map(opensAsTab)).toEqual([
+    true,
+    true,
+    false,
+    false
+  ])
 })

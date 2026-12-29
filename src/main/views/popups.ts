@@ -12,8 +12,14 @@ import type { Site } from '../../shared/types'
 import { parseWebUrl } from '../../shared/url-match'
 import type { SiteContents } from '../autofill/controller'
 import { bindShortcuts, type Shortcut } from '../shortcuts'
-import { bindContextMenu, type MenuContext } from './context-menu'
-import { decidePanelOpen, decideWindowOpen, isNavigationAllowed, keepInSpace } from './navigation-policy'
+import { bindContextMenu } from './context-menu'
+import {
+  decidePanelOpen,
+  decideWindowOpen,
+  isNavigationAllowed,
+  keepInSpace,
+  opensAsTab
+} from './navigation-policy'
 import { isAccountSpace } from './tab-profile'
 import type { PageCommands } from './page-commands'
 import {
@@ -49,7 +55,7 @@ export interface TabKeys {
   handles(shortcut: Shortcut): boolean
 }
 
-/** 새 창에서 떼어 낸 화면. */
+/** 새 창에서 떼어 냈거나 처음부터 탭으로 연 화면. */
 export interface MovedPopup {
   /** 옮긴 뒤에는 탭의 id다. 이 화면에 대해 기억하는 것(로그인 화면 등)이 이어진다. */
   readonly id: string
@@ -57,6 +63,9 @@ export interface MovedPopup {
   readonly spaceId: string
   readonly openerId: string
   readonly view: WebContentsView
+  readonly startUrl: string
+  /** 보던 탭에 머문다(Ctrl+클릭). */
+  readonly inBackground: boolean
   /** 화면의 알림과 단축키를 받을 곳을 바꾼다. */
   handOver(watcher: ContentsWatcher, keys: TabKeys): void
 }
@@ -74,7 +83,7 @@ export interface PopupDeps {
   onMail(url: string): void
   /** 새 창을 띄웠다. */
   onOpened(popupId: string, window: BaseWindow): void
-  /** 사용자가 팝업을 탭으로 옮긴다. */
+  /** 팝업을 탭으로 옮기거나, 링크를 새 탭으로 연다. */
   onMoved(popup: MovedPopup): void
   /** 팝업이 닫혔다. */
   onClosed(): void
@@ -114,7 +123,7 @@ function windowOptions(features: string, owner: PopupOwner): BrowserWindowConstr
 /** 탭과 팝업이 새 창을 열려고 할 때 어디서 열지 정하고, 앱 안에 띄운 창을 관리한다. */
 export class Popups {
   private list: readonly Popup[] = []
-  /** 주소를 열려고 띄웠지만 아직 아무 화면도 열리지 않은 팝업의 id. */
+  /** 주소를 열려고 띄웠지만 아직 아무 화면도 열리지 않은 팝업이나 탭의 id. */
   private unopened: ReadonlySet<string> = new Set()
   private readonly watched = new WeakSet<Session>()
   /** 화면마다 속한 탭. 탭으로 옮기면 그 탭 자신이 된다. */
@@ -129,7 +138,7 @@ export class Popups {
     contents.setWindowOpenHandler((details) => this.decide(contents, owner(), details))
     this.deps.commands.watch(contents, first.siteId)
     bindContextMenu(contents, {
-      linkOpens: (url) => this.linkTarget(contents, owner(), url),
+      canOpenLink: (url) => this.canOpenLink(contents, owner(), url),
       openLink: (url) => this.openLink(contents, owner(), url),
       onNotice: this.deps.onNotice
     })
@@ -143,13 +152,12 @@ export class Popups {
     return keepInSpace(decided, isAccountSpace(spaceId))
   }
 
-  private linkTarget(contents: WebContents, owner: PopupOwner, url: string): MenuContext['linkOpens'] {
+  private canOpenLink(contents: WebContents, owner: PopupOwner, url: string): boolean {
     const { kind } = this.decideLink(contents, owner, url)
-    if (kind === 'tab' || kind === 'site-tab') return 'tab'
-    return kind === 'child' ? 'window' : null
+    return kind === 'tab' || kind === 'site-tab' || kind === 'child'
   }
 
-  /** 같은 사이트의 링크는 로그인을 함께 쓰는 새 창으로, 그 밖의 링크는 앱의 탭으로 연다. */
+  /** 같은 사이트의 링크는 로그인을 함께 쓰는 탭으로, 그 밖의 링크는 임시 탭으로 연다. */
   private openLink(contents: WebContents, owner: PopupOwner, url: string): void {
     const decided = this.decideLink(contents, owner, url)
     if (decided.kind === 'site-tab') this.deps.openSiteTab(decided.siteId, url)
@@ -165,15 +173,18 @@ export class Popups {
     return this.list.find((popup) => popup.contents === contents)
   }
 
-  /** 파일만 내려받은 팝업은 빈 창으로 남으므로, 내려받기가 끝나면 닫는다. */
+  /** 파일만 내려받은 팝업과 새 탭은 빈 화면으로 남으므로, 내려받기가 끝나면 닫는다. */
   watchDownloads(target: Session): void {
     if (this.watched.has(target)) return
     this.watched.add(target)
     target.on('will-download', (_event, item, contents) => {
       const popup = this.find(contents)
-      if (!popup) return
+      const id = popup?.id ?? this.owners.get(contents)?.tabId
+      if (id === undefined || !this.unopened.has(id)) return
       item.once('done', () => {
-        if (this.unopened.has(popup.id)) void popup.frame.close()
+        if (!this.unopened.has(id) || contents.isDestroyed()) return
+        if (popup) void popup.frame.close()
+        else contents.close()
       })
     })
   }
@@ -233,11 +244,13 @@ export class Popups {
     opener: WebContents,
     owner: PopupOwner,
     options: PopupWindowOptions,
-    { url, referrer, postBody }: HandlerDetails
+    { url, referrer, postBody, disposition }: HandlerDetails
   ): WebContents {
-    const frame = openPopupWindow(options)
+    const isTab = opensAsTab(disposition)
+    const frame = openPopupWindow(isTab ? { ...options, show: false } : options)
     const { webContents } = frame.view
-    this.adopt(opener, owner, frame, url)
+    const id = this.adopt(opener, owner, frame, url)
+    if (isTab) this.moveToTab(id, url, disposition === 'background-tab')
     // Ctrl+클릭처럼 페이지가 만든 화면이 없으면 앱이 주소를 연다.
     if (!options.webContents) {
       const type = postBody && [postBody.contentType, postBody.boundary && `boundary=${postBody.boundary}`]
@@ -251,15 +264,17 @@ export class Popups {
   }
 
   /** 그런 새 창이 없으면 아무 일도 하지 않는다. */
-  moveToTab(id: string): void {
+  moveToTab(id: string, url = '', inBackground = false): void {
     const popup = this.list.find((other) => other.id === id)
     if (!popup || popup.contents.isDestroyed()) return
     const { siteId, spaceId, tabId: openerId, contents, handOver, frame } = popup
     this.list = this.list.filter((other) => other !== popup)
-    this.markOpened(id)
+    contents.once('did-navigate', () => this.markOpened(id))
+    contents.once('destroyed', () => this.markOpened(id))
     this.owners.set(contents, { tabId: id, siteId, spaceId })
     frame.release()
-    this.deps.onMoved({ id, siteId, spaceId, openerId, view: frame.view, handOver })
+    const startUrl = contents.getURL() || url
+    this.deps.onMoved({ id, siteId, spaceId, openerId, view: frame.view, startUrl, inBackground, handOver })
     frame.destroy()
   }
 
@@ -268,7 +283,7 @@ export class Popups {
     owner: PopupOwner,
     frame: PopupWindow,
     startUrl: string
-  ): void {
+  ): string {
     const { deps } = this
     const { window } = frame
     const contents = frame.view.webContents
@@ -300,6 +315,8 @@ export class Popups {
     this.list = [...this.list, popup]
     if (parseWebUrl(startUrl)) this.unopened = new Set([...this.unopened, id])
     window.once('closed', () => {
+      // 탭이 된 화면은 창만 없어진 것이다.
+      if (!this.list.includes(popup)) return
       this.markOpened(id)
       this.list = this.list.filter((other) => other !== popup)
       deps.onClosed()
@@ -314,6 +331,7 @@ export class Popups {
       { pageKeys: true, handles: (shortcut) => (tabKeys?.handles ?? isWindowShortcut)(shortcut) }
     )
     this.showTitle(popup)
+    return id
   }
 
   private markOpened(id: string): void {

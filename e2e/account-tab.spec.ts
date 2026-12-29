@@ -105,11 +105,11 @@ test('새로 로그인 탭은 채우지 않고, 홈 버튼은 그 탭에서 연�
   expect((await state()).tabs).toHaveLength(2)
 })
 
-test('계정 탭에서 새 창으로 연 다른 등록 사이트는 그 계정의 창에 남는다', async () => {
+test('계정 탭에서 새 탭으로 연 다른 등록 사이트는 그 계정의 탭으로 열린다', async () => {
   await shell.evaluate(() => window.hub.openAccountTab('a', null))
   await signIn('park')
   await expect.poll(async () => (await state()).tabs.map((tab) => tab.url)).toEqual([base(), base()])
-  // 방금 로그인한 계정 탭만 골라 새 창을 연다.
+  // 방금 로그인한 계정 탭만 골라 새 탭을 연다.
   await app.evaluate(async ({ webContents }) => {
     for (const contents of webContents.getAllWebContents()) {
       await contents
@@ -120,7 +120,8 @@ test('계정 탭에서 새 창으로 연 다른 등록 사이트는 그 계정�
     }
   })
   await expect.poll(() => who(`${fixture.url}/bbb/`)).toBe('park')
-  expect((await state()).tabs).toHaveLength(2)
+  const opened = (await state()).tabs.map((tab) => [tab.siteId, tab.account !== undefined])
+  expect(opened).toEqual([['a', false], ['a', true], ['a', true]])
 })
 
 test('계정을 지우면 그 계정으로 연 탭을 닫는다', async () => {

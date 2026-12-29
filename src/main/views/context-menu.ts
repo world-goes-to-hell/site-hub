@@ -19,8 +19,8 @@ export type MenuAction =
 export interface MenuContext {
   readonly canGoBack: boolean
   readonly canGoForward: boolean
-  /** 링크가 열릴 곳. 열 수 없으면 null이다. */
-  readonly linkOpens: 'tab' | 'window' | null
+  /** 링크를 새 탭으로 열 수 있다. */
+  readonly canOpenLink: boolean
 }
 
 export interface MenuEntry {
@@ -38,10 +38,10 @@ const entry = (action: MenuAction, label: string, enabled = true): MenuEntry => 
   enabled
 })
 
-function linkEntries({ linkURL }: ContextMenuParams, { linkOpens }: MenuContext): Entries {
+function linkEntries({ linkURL }: ContextMenuParams, { canOpenLink }: MenuContext): Entries {
   if (!linkURL) return []
-  const open = entry('open-link', linkOpens === 'tab' ? '새 탭으로 열기' : '새 창으로 열기')
-  return [...(linkOpens ? [open] : []), entry('copy-link', '링크 주소 복사')]
+  const open = entry('open-link', '새 탭으로 열기')
+  return [...(canOpenLink ? [open] : []), entry('copy-link', '링크 주소 복사')]
 }
 
 function imageEntries({ mediaType, hasImageContents, srcURL }: ContextMenuParams): Entries {
@@ -79,7 +79,7 @@ export function menuEntries(params: ContextMenuParams, context: MenuContext): En
 }
 
 export interface ContextMenuDeps {
-  linkOpens(url: string): MenuContext['linkOpens']
+  canOpenLink(url: string): boolean
   openLink(url: string): void
   onNotice(notice: string): void
 }
@@ -136,7 +136,7 @@ export function bindContextMenu(contents: WebContents, deps: ContextMenuDeps): v
     const entries = menuEntries(params, {
       canGoBack: navigationHistory.canGoBack(),
       canGoForward: navigationHistory.canGoForward(),
-      linkOpens: params.linkURL ? deps.linkOpens(params.linkURL) : null
+      canOpenLink: params.linkURL !== '' && deps.canOpenLink(params.linkURL)
     })
     show(contents, entries, runAction(contents, params, deps))
   })
@@ -144,7 +144,7 @@ export function bindContextMenu(contents: WebContents, deps: ContextMenuDeps): v
 
 /** 앱 화면에서는 주소창 같은 입력칸에만 편집 메뉴를 띄운다. */
 export function bindEditMenu(contents: WebContents): void {
-  const none = { linkOpens: () => null, openLink: () => undefined, onNotice: () => undefined }
+  const none = { canOpenLink: () => false, openLink: () => undefined, onNotice: () => undefined }
   contents.on('context-menu', (_event, params) => {
     if (params.isEditable) show(contents, textEntries(params), runAction(contents, params, none))
   })

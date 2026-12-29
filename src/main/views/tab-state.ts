@@ -11,8 +11,10 @@ export interface Tab {
   readonly siteId: string | null
   /** 로그인 공간을 처음 만든 탭. 새 창에서 옮겨 온 탭은 띄운 탭의 것을, 다른 계정으로 연 탭은 계정의 것을 쓴다. */
   readonly spaceId: string
-  /** 새 창에서 옮겨 왔다. 사이트의 원래 탭으로 보지 않는다. */
+  /** 새 창에서 옮겨 왔거나 다른 탭이 띄웠다. 사이트의 원래 탭으로 보지 않는다. */
   readonly fromPopup: boolean
+  /** 이 탭을 띄운 탭. 닫으면 그 탭으로 돌아간다. */
+  readonly openerId?: string
   /** 다른 계정으로 연 탭의 계정 이름. 원래 탭이 아니고 언제나 탭 줄에 있다. */
   readonly account?: string
   /** 새 창으로 떼어 냈다. 목록에는 그대로 있고 탭 줄에만 보이지 않는다. */

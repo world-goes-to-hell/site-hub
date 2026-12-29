@@ -10,7 +10,7 @@ export interface WindowOpenRequest {
 }
 
 export type WindowOpenDecision =
-  /** 같은 로그인 공간을 쓰는 앱 안의 새 창. */
+  /** 같은 로그인 공간을 쓰는 앱 안의 화면. 탭인지 새 창인지는 opensAsTab으로 본다. */
   | { kind: 'child' }
   | { kind: 'site-tab'; siteId: string }
   /** 앱의 임시 탭. */
@@ -18,6 +18,11 @@ export type WindowOpenDecision =
   /** PC의 메일 프로그램. */
   | { kind: 'external' }
   | { kind: 'deny' }
+
+/** 브라우저가 탭으로 여는 요청이다. 크기를 정한 팝업과 Shift+클릭은 new-window로 온다. */
+export function opensAsTab(disposition: string): boolean {
+  return disposition === 'foreground-tab' || disposition === 'background-tab'
+}
 
 /** 사이트가 먼저 빈 창을 열고 나중에 내용을 채우는 경우. 주소 없이 열면 url이 비어 있다. */
 function isBlank(url: string): boolean {
@@ -44,7 +49,7 @@ export function decideWindowOpen(
   const target = parseWebUrl(url)
   const targetOrigin = target?.origin ?? blobOrigin(url)
   const isSameOrigin = targetOrigin !== null && targetOrigin === parseWebUrl(currentUrl)?.origin
-  // 임시 탭의 사이트는 등록되어 있지 않으므로 지금 화면의 주소와도 견준다. 새 창이어야 로그인이 이어진다.
+  // 임시 탭의 사이트는 등록되어 있지 않으므로 지금 화면의 주소와도 견준다. 이어진 화면이어야 로그인이 이어진다.
   const related = [currentUrl, ...sites.map((site) => site.url)]
   if (isSameOrigin || (target && isSameOrganization(target, related))) return { kind: 'child' }
   if (target) return { kind: 'tab' }
@@ -61,7 +66,7 @@ export function keepInSpace(decided: WindowOpenDecision, isAccount: boolean): Wi
 
 /**
  * 빠른 채팅 창의 링크. 다른 origin의 링크는 앱의 탭에서 연다.
- * 로그인·결제처럼 페이지가 창을 직접 다루는 경우(이름, 크기, POST, 빈 창)는 탭과 같이 새 창이다.
+ * 로그인·결제처럼 페이지가 창을 직접 다루는 경우(이름, 크기, POST, 빈 창)는 탭과 같이 이어진 화면이다.
  */
 export function decidePanelOpen(
   request: WindowOpenRequest,

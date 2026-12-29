@@ -160,7 +160,7 @@ const saveDownloadsTo = (path: string): Promise<void> =>
     session.fromPartition('persist:site-dev').on('will-download', (_event, item) => item.setSavePath(path))
   }, path)
 
-test('파일을 내려받고, 내려받기만 하는 팝업은 빈 창으로 남지 않는다', async () => {
+test('파일을 내려받고, 내려받기만 하는 팝업과 새 탭은 남지 않는다', async () => {
   await stubNatives(app)
   const saved = join(userData, 'report.txt')
   await open('dev', devHome())
@@ -173,6 +173,13 @@ test('파일을 내려받고, 내려받기만 하는 팝업은 빈 창으로 남
   await inSite(app, devHome(), "window.open('download', 'file', 'width=300,height=300'); true")
   await expect.poll(() => readFile(saved, 'utf8').catch(() => null)).toBe('report-body')
   await expect.poll(async () => (await popups(app)).length).toBe(0)
+
+  await rm(saved)
+  const tabs = async (): Promise<number> =>
+    (await shell.evaluate(() => window.hub.getState())).tabs.length
+  await inSite(app, devHome(), "window.open('download'); true")
+  await expect.poll(() => readFile(saved, 'utf8').catch(() => null)).toBe('report-body')
+  await expect.poll(tabs).toBe(1)
 })
 
 test('PDF를 탭과 팝업에서 본다', async () => {
