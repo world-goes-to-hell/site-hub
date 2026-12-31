@@ -1,4 +1,5 @@
 // 알림 창과 main 사이의 약속. 다른 preload와 실행 코드를 함께 쓰지 않는다.
+import type { AlertPosition } from './alerts'
 
 export interface ToastCard {
   /** 대화방마다 하나다. 새 메시지가 오면 같은 카드의 내용이 바뀐다. */
@@ -20,6 +21,7 @@ export interface ToastState {
   readonly cards: readonly ToastCard[]
   /** 0이면 저절로 닫지 않는다. */
   readonly seconds: number
+  readonly position: AlertPosition
   readonly sound: boolean
 }
 

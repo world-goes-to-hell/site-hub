@@ -43,6 +43,15 @@ beforeEach(() => {
   })
 })
 
+it('자리를 바꾸면 떠 있는 알림을 소리 없이 옮기고, 없으면 아무것도 띄우지 않는다', () => {
+  alerts.refresh()
+  expect(show).not.toHaveBeenCalled()
+  void alerts.ask('새 버전', '누르면 내려받습니다.')
+  settings = { ...settings, position: 'top-left' }
+  alerts.refresh()
+  expect(show.mock.lastCall?.[0]).toMatchObject({ position: 'top-left', sound: false, cards: [{ title: '새 버전' }] })
+})
+
 describe('parseAlert', () => {
   it('공백을 정리하고 긴 글을 자른다', () => {
     const parsed = parseAlert({ ...message, body: `${message.body}${'가'.repeat(500)}` })

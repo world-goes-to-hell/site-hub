@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, ipcMain, screen, type WebContents } from 'electron'
-import { TOAST_CHANNEL, TOAST_SIZE, type ToastState } from '../../shared/ipc-toast'
+import { TOAST_CHANNEL, type ToastState } from '../../shared/ipc-toast'
+import { toastBounds } from './toast-bounds'
 
 export interface ToastWindowDeps {
   onOpen(id: unknown): void
@@ -12,27 +13,16 @@ export interface ToastWindow {
   destroy(): void
 }
 
-const EMPTY: ToastState = { cards: [], seconds: 0, sound: false }
+const EMPTY: ToastState = { cards: [], seconds: 0, position: 'bottom-right', sound: false }
 
-/** 작업 표시줄을 뺀 화면의 오른쪽 아래. */
-function boundsFor(count: number): Electron.Rectangle {
-  const { workArea } = screen.getPrimaryDisplay()
-  const { margin, gap } = TOAST_SIZE
-  const width = TOAST_SIZE.width + margin * 2
-  const height = count * (TOAST_SIZE.height + gap) - gap + margin * 2
-  return {
-    x: workArea.x + workArea.width - width,
-    y: workArea.y + workArea.height - height,
-    width,
-    height
-  }
-}
+const boundsFor = ({ cards, position }: ToastState): Electron.Rectangle =>
+  toastBounds(screen.getPrimaryDisplay().workArea, cards.length, position)
 
 /** 입력하던 창의 포커스를 가져가지 않는다. */
-function create(): BrowserWindow {
+function create(state: ToastState): BrowserWindow {
   const window = new BrowserWindow({
     title: 'Site.Hub 알림',
-    ...boundsFor(1),
+    ...boundsFor(state),
     show: false,
     frame: false,
     transparent: true,
@@ -79,8 +69,7 @@ export function createToastWindow({ onOpen, onClose }: ToastWindowDeps): ToastWi
     window !== null && !window.isDestroyed() && window.webContents === sender
   const render = (): void => {
     if (!window || window.isDestroyed() || !ready) return
-    const { cards } = state
-    window.setBounds(boundsFor(cards.length))
+    window.setBounds(boundsFor(state))
     window.webContents.send(TOAST_CHANNEL.state, state)
     // 화면을 다시 불러와도 지난 소리를 되풀이하지 않는다.
     state = { ...state, sound: false }
@@ -107,7 +96,7 @@ export function createToastWindow({ onOpen, onClose }: ToastWindowDeps): ToastWi
       if (next.cards.length === 0) return close()
       if (!window || window.isDestroyed()) {
         ready = false
-        window = create()
+        window = create(state)
       }
       render()
     },

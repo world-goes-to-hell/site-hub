@@ -36,12 +36,13 @@ function fakeItem(name: string, total = 100) {
 const publish = vi.fn<(list: readonly DownloadEntry[]) => void>()
 const openPath = vi.fn<(path: string) => Promise<string>>()
 const showInFolder = vi.fn<(path: string) => void>()
+const createThumbnail = vi.fn<(path: string) => Promise<string | null>>()
 let downloads: Downloads
 
 beforeEach(() => {
   vi.resetAllMocks()
   openPath.mockResolvedValue('')
-  downloads = createDownloads({ publish, openPath, showInFolder })
+  downloads = createDownloads({ publish, openPath, showInFolder, createThumbnail })
 })
 
 const saved = (name: string): string => join('C:', 'down', name)
@@ -54,6 +55,27 @@ function completed(name: string): string {
   file.finish('completed')
   return downloads.list()[0].id
 }
+
+describe('사진 미리보기', () => {
+  test('다 받은 사진만 만든다', async () => {
+    createThumbnail.mockResolvedValue('data:image/png;base64,AA')
+    expect(await downloads.thumbnail(completed('사진.JPG'))).toBe('data:image/png;base64,AA')
+    expect(createThumbnail).toHaveBeenCalledExactlyOnceWith(saved('사진.JPG'))
+
+    const running = fakeItem('b.png')
+    downloads.track(running.item)
+    running.save(saved('b.png'))
+    expect(await downloads.thumbnail(downloads.list()[0].id)).toBeNull()
+    expect(await downloads.thumbnail(completed('보고서.pdf'))).toBeNull()
+    expect(await downloads.thumbnail('없음')).toBeNull()
+    expect(createThumbnail).toHaveBeenCalledOnce()
+  })
+
+  test('파일이 없어졌거나 깨졌으면 null이다', async () => {
+    createThumbnail.mockRejectedValue(new Error('no thumbnail'))
+    expect(await downloads.thumbnail(completed('a.png'))).toBeNull()
+  })
+})
 
 describe('내려받기 목록', () => {
   test('받는 동안 진행률을 알리고, 끝나면 저장한 이름을 보인다', () => {

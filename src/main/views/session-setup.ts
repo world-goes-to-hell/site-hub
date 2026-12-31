@@ -44,11 +44,15 @@ export interface SessionGuard {
    * quiet면 알림을 주지 않는다. 다른 계정의 소식이 내 알림에 섞인다.
    */
   protect(target: Session, siteId: string | null, quiet?: boolean): void
-  /** 인증서 오류가 있어도 열지 정한다. siteId는 화면을 띄운 탭의 사이트다. */
+  /**
+   * 인증서 오류가 있어도 열지 정한다. siteId는 화면을 띄운 탭의 사이트다.
+   * mayAsk가 false면 묻는 창을 띄우지 않고, 이미 승인한 인증서만 받는다.
+   */
   trustCertificate(
     problem: CertificateProblem & { readonly error: string },
     siteId: string | null,
-    contents: WebContents
+    contents: WebContents,
+    mayAsk?: boolean
   ): Promise<boolean>
   /** 사이트 정보가 바뀐 뒤에 부른다. 운영 사이트가 쓰게 된 origin의 승인을 거둔다. */
   sync(): void
@@ -140,7 +144,8 @@ class SiteSessionGuard implements SessionGuard {
   async trustCertificate(
     problem: CertificateProblem & { readonly error: string },
     siteId: string | null,
-    contents: WebContents
+    contents: WebContents,
+    mayAsk = true
   ): Promise<boolean> {
     const decide = (): CertificateDecision =>
       decideCertificate(problem, siteId, this.deps.sites(), this.approved)
@@ -149,6 +154,7 @@ class SiteSessionGuard implements SessionGuard {
     const decided = decide()
     if (decided.kind === 'block') return false
     if (decided.kind === 'trust') return this.approve(decided.key, problem.url, session)
+    if (!mayAsk) return false
     const { site, key } = decided
     const question = { ...problem, site }
     const agreed = await this.askOnce(key, () => this.deps.confirmCertificate(question, contents))

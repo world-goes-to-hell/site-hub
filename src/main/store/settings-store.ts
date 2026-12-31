@@ -26,6 +26,9 @@ export interface SettingsStore {
   /** 창을 닫아도 앱이 남는다고 알려 준 적이 있다. */
   isTrayTold(): boolean
   setTrayTold(): Promise<void>
+  /** AI가 별도 창에서 사이트를 조작해도 된다. */
+  agentControl(): boolean
+  setAgentControl(enabled: boolean): Promise<void>
 }
 
 interface Settings {
@@ -37,6 +40,7 @@ interface Settings {
   readonly theme: Theme
   readonly alerts: AlertSettings
   readonly trayTold: boolean
+  readonly agentControl: boolean
 }
 
 const DEFAULTS: Settings = {
@@ -46,7 +50,8 @@ const DEFAULTS: Settings = {
   zoom: {},
   theme: DEFAULT_THEME,
   alerts: DEFAULT_ALERTS,
-  trayTold: false
+  trayTold: false,
+  agentControl: false
 }
 
 const onlyZooms = (raw: object): Readonly<Record<string, number>> =>
@@ -54,7 +59,7 @@ const onlyZooms = (raw: object): Readonly<Record<string, number>> =>
 
 function parse(raw: unknown): Settings | null {
   if (!isRecord(raw)) return null
-  const { chatSiteId, chatSize, chatSpot, zoom, theme, alerts, trayTold } = raw
+  const { chatSiteId, chatSize, chatSpot, zoom, theme, alerts, trayTold, agentControl } = raw
   if (chatSiteId !== null && typeof chatSiteId !== 'string') return null
   // 크기나 자리가 없는 예전 파일도 고른 사이트는 살린다.
   return {
@@ -64,7 +69,8 @@ function parse(raw: unknown): Settings | null {
     zoom: isRecord(zoom) ? onlyZooms(zoom) : {},
     theme: isTheme(theme) ? theme : DEFAULT_THEME,
     alerts: parseAlerts(alerts),
-    trayTold: trayTold === true
+    trayTold: trayTold === true,
+    agentControl: agentControl === true
   }
 }
 
@@ -100,6 +106,8 @@ export async function createSettingsStore(dir: string): Promise<SettingsStore> {
     alerts: () => current.alerts,
     setAlerts: (alerts) => save({ alerts }),
     isTrayTold: () => current.trayTold,
-    setTrayTold: () => save({ trayTold: true })
+    setTrayTold: () => save({ trayTold: true }),
+    agentControl: () => current.agentControl,
+    setAgentControl: (agentControl) => save({ agentControl })
   }
 }

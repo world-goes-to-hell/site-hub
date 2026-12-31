@@ -8,6 +8,10 @@ import { sessionOf } from '../shared/tab-session'
 import { SITE_CHANNEL } from '../shared/ipc-site'
 import type { Theme } from '../shared/theme'
 import type { Result } from '../shared/types'
+import { createAgentControl, registerCommand, type AgentControl } from './agent/agent-control'
+import { createAgentService, type AgentService } from './agent/agent-service'
+import { createAgentScreen } from './agent/create-screen'
+import { CONNECTION_FILE, startPipeServer } from './agent/pipe-server'
 import { createAlerts, type Alerts } from './alerts'
 import { createAccountService } from './account-service'
 import { createAppState, type AppStateHolder } from './app-state'
@@ -153,14 +157,17 @@ function accountService(
 /** 처리하지 않으면 Electron이 모두 차단한다. 승인한 개발 사이트만 연다. */
 function guardCertificates(
   siteOf: (contents: Electron.WebContents) => string | null,
+  agent: Pick<AgentService, 'tabOf'>,
   guard: SessionGuard
 ): void {
   app.on('certificate-error', (event, contents, url, error, { fingerprint }, callback, isMainFrame) => {
     event.preventDefault()
-    const siteId = siteOf(contents)
+    // AI 창에서는 묻지 않는다. 묻는 창이 사용자가 쓰던 창의 포커스를 가져간다.
+    const agentTab = agent.tabOf(contents)
+    const siteId = agentTab ? agentTab.siteId : siteOf(contents)
     const problem = { url, pageUrl: webUrlOf(contents), error, fingerprint, isMainFrame }
     void guard
-      .trustCertificate(problem, siteId, contents)
+      .trustCertificate(problem, siteId, contents, agentTab === null)
       .then(callback)
   })
 }
@@ -216,6 +223,8 @@ interface Wired {
   readonly views: ViewManager
   readonly chat: ChatDock
   readonly alerts: Alerts<Electron.WebContents>
+  readonly agent: AgentService
+  readonly agentControl: AgentControl
   readonly quitTasks: QuitTasks
 }
 
@@ -303,6 +312,9 @@ function chatSetting(stores: Stores, changed: () => void) {
   }
 }
 
+/** 40px 칸에 그린다. 화면 배율이 커도 흐리지 않게 넉넉히 만든다. */
+const THUMBNAIL_SIZE = { width: 96, height: 96 }
+
 function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: AppTray): Wired {
   const { sites, accounts } = stores
   const send = (channel: string, value: unknown): void => {
@@ -311,14 +323,21 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
   const downloads = createDownloads({
     publish: (list) => send(SHELL_EVENT.downloads, list),
     openPath: (path) => shell.openPath(path),
-    showInFolder: (path) => shell.showItemInFolder(path)
+    showInFolder: (path) => shell.showItemInFolder(path),
+    createThumbnail: async (path) => {
+      const image = await nativeImage.createThumbnailFromPath(path, THUMBNAIL_SIZE)
+      return image.isEmpty() ? null : image.toDataURL()
+    }
   })
   // 오류 제보에 담을 것을 모은다. 메모리에만 두고 화면을 새로 열면 비운다.
   const pageLog = createPageLog()
   app.on('web-contents-created', (_event, contents) => pageLog.watch(contents))
   // 사이트와 임시 탭의 session은 화면을 만들 때 생기므로 그때마다 연결한다.
   app.on('session-created', (session) => {
-    session.on('will-download', (_event, item) => downloads.track(item))
+    session.on('will-download', (_event, item, contents) => {
+      // AI 창의 내려받기는 그 창이 막는다.
+      if (!contents || !agent.tabOf(contents)) downloads.track(item)
+    })
     pageLog.watchRequests(session)
   })
   const badge = createTaskbarBadge(window, (bitmap) =>
@@ -367,6 +386,7 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     autofill.sync()
     views.refreshPopups()
     chat.sync()
+    agent.sync()
     state.changed()
   }
   const views = createSiteViews(window, sites, sessionGuard, {
@@ -391,10 +411,32 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
   const autofill = createAutofillController({
     sites: () => sites.list(),
     accounts,
-    tabOf: (contents) => views.tabOf(contents) ?? chat.tabOf(contents),
+    tabOf: (contents) =>
+      views.tabOf(contents) ?? chat.tabOf(contents) ?? agent.tabOf(contents),
     activeTab: () => views.activeTab(),
     onChange: () => state.changed(),
     onNotice: (notice) => state.setNotice(notice)
+  })
+  const agent = createAgentService({
+    sites: () => sites.list(),
+    accounts: (siteId) => accounts.list(siteId),
+    createScreen: (options) =>
+      createAgentScreen(options, {
+        sites: () => sites.list(),
+        passwordsOf: async (siteId) => {
+          const revealed = await Promise.all(accounts.list(siteId).map(({ id }) => accounts.reveal(id)))
+          return revealed.flatMap((each) => (each.ok ? [each.value.password] : []))
+        },
+        log: pageLog,
+        onNavigated: (...move) => autofill.onNavigated(...move)
+      }),
+    onChange: () => autofill.sync()
+  })
+  const agentControl = createAgentControl({
+    service: agent,
+    saved: () => stores.settings.agentControl(),
+    save: (enabled) => stores.settings.setAgentControl(enabled),
+    start: () => startPipeServer({ dir: app.getPath('userData'), service: agent })
   })
   const runShortcut = shortcutRunner(window, views, state, (name) =>
     send(SHELL_EVENT.shortcut, name)
@@ -473,7 +515,7 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     show: (next) => toasts.show(next)
   })
   registerSiteIpc(autofill, alerts, clicks)
-  guardCertificates(siteOfContents, sessionGuard)
+  guardCertificates(siteOfContents, agent, sessionGuard)
   const guard = createClipboardGuard(systemClipboard)
   const edits = accountService(stores, service, autofill, views, guard)
   const report = createReportService({
@@ -507,6 +549,7 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     current: () => stores.settings.alerts(),
     choose: async (next: AlertSettings) => {
       await stores.settings.setAlerts(next)
+      alerts.refresh()
       tray.sync()
     },
     preview: () => {
@@ -526,8 +569,25 @@ function wire(window: BrowserWindow, stores: Stores, updater: Updater, tray: App
     },
     now: () => new Date()
   })
-  registerShellIpc({ ...ipc, alerts: alertSettings, theme, capture, bookmarks, siteList, autoStart, downloads, notifications, updater, setChatSite, sites: () => sites.list() })
-  return { views, chat, alerts, quitTasks: [() => stores.session.flush(), () => views.flushCookies(), () => guard.dispose()] }
+  const agentIpc = {
+    ...agentControl,
+    resume: () => {
+      agent.resume()
+      return { ok: true, value: agent.status() } as const
+    },
+    copyCommand: async (): Promise<Result<null>> => {
+      const script = join(__dirname, 'agent-bridge.js')
+      const file = join(app.getPath('userData'), CONNECTION_FILE)
+      try {
+        await systemClipboard.writeText(registerCommand(process.execPath, script, file))
+        return { ok: true, value: null }
+      } catch {
+        return { ok: false, reason: '클립보드에 쓰지 못했습니다. 다시 시도하세요.' }
+      }
+    }
+  }
+  registerShellIpc({ ...ipc, agent: agentIpc, alerts: alertSettings, theme, capture, bookmarks, siteList, autoStart, downloads, notifications, updater, setChatSite, sites: () => sites.list() })
+  return { views, chat, alerts, agent, agentControl, quitTasks: [() => agentControl.dispose(), () => stores.session.flush(), () => views.flushCookies(), () => guard.dispose()] }
 }
 
 type OpenTarget = Parameters<Parameters<typeof createAlerts<Electron.WebContents>>[0]['open']>[0]
@@ -626,7 +686,7 @@ async function start(): Promise<void> {
   })
   // 업데이트 확인은 네트워크를 거치므로, 물을 때는 아래에서 만든 alerts가 있다.
   const updater = createUpdater(window, quit, () => alerts)
-  const { views, chat, alerts, quitTasks } = wire(window, stores, updater, hiding.tray)
+  const { views, chat, alerts, agent, agentControl, quitTasks } = wire(window, stores, updater, hiding.tray)
   hiding.tray.sync()
   // 빠른 채팅의 화면과 팝업에도 저장하지 않은 내용이 있을 수 있다.
   const closable = {
@@ -647,6 +707,7 @@ async function start(): Promise<void> {
   window.on('closed', () => {
     stores.session.freeze()
     chat.destroy()
+    agent.destroy()
     views.closeAll()
   })
   quit.finishBefore(quitTasks)
@@ -660,6 +721,8 @@ async function start(): Promise<void> {
     .filter((site) => site.autoOpen)
     .forEach((site) => views.openInBackground(site))
   chat.sync()
+  // 연결을 받지 못해도 앱은 그대로 쓸 수 있다. 설정에서 다시 켤 수 있다.
+  await agentControl.start().catch(() => undefined)
 }
 
 function focusWindow(window: BrowserWindow): void {

@@ -83,6 +83,15 @@ describe('createSettingsStore', () => {
     expect((await createSettingsStore(dir)).theme()).toBe('light')
   })
 
+  it('AI 조작은 꺼진 채로 시작하고, 켜면 기억한다', async () => {
+    const store = await createSettingsStore(dir)
+    expect(store.agentControl()).toBe(false)
+    await store.setAgentControl(true)
+    expect((await createSettingsStore(dir)).agentControl()).toBe(true)
+    await writeFile(join(dir, 'settings.json'), JSON.stringify({ chatSiteId: null, agentControl: 'yes' }))
+    expect((await createSettingsStore(dir)).agentControl()).toBe(false)
+  })
+
   it('손상된 파일은 보존하고 기본값으로 시작한다', async () => {
     await writeFile(join(dir, 'settings.json'), '{broken')
     expect((await createSettingsStore(dir)).chatSiteId()).toBeNull()

@@ -1,0 +1,98 @@
+/* AI 창의 띠. 높이는 AGENT_BAR_HEIGHT와 맞춘다. */
+
+@font-face {
+  font-family: Pretendard;
+  src: url('../assets/PretendardVariable.woff2') format('woff2');
+  font-weight: 100 900;
+}
+
+:root {
+  color-scheme: light dark;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  overflow: hidden;
+  background: light-dark(#e8f0fc, #1e2b3d);
+  color: light-dark(#1d2733, #e6ebf1);
+  font: 13px/1.4 Pretendard, sans-serif;
+  user-select: none;
+}
+
+body.stopped {
+  background: light-dark(#f0f2f5, #2a313a);
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: 44px;
+  padding: 0 12px;
+  border-bottom: 1px solid light-dark(#c9d6ea, #34455c);
+}
+
+p {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  margin: 0;
+  white-space: nowrap;
+}
+
+#site,
+#address {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+#env {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid light-dark(#b8c6da, #465871);
+  border-radius: 999px;
+}
+
+#env.prod {
+  border-color: light-dark(#e3a9a3, #8a4640);
+  background: light-dark(#fdecea, #4a2724);
+}
+
+#blocked {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+#blocked[hidden] {
+  display: none;
+}
+
+button {
+  flex: none;
+  height: 30px;
+  padding: 0 12px;
+  border: 1px solid light-dark(#aebdd3, #4a5d78);
+  border-radius: 8px;
+  background: light-dark(#fff, #26364b);
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+}
+
+button:hover {
+  background: light-dark(#f3f7fd, #2f425b);
+}
+
+button:focus-visible {
+  outline: 2px solid light-dark(#1f5fbf, #8bb8f8);
+  outline-offset: 1px;
+}

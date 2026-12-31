@@ -246,11 +246,20 @@ export interface ShellApi {
   importSites(): Promise<Result<ImportReport | null>>
   getAutoStart(): Promise<AutoStartStatus>
   setAutoStart(enabled: boolean): Promise<Result<AutoStartStatus>>
+  getAgentStatus(): Promise<AgentStatus>
+  /** AI가 별도 창에서 사이트를 조작하게 한다. */
+  setAgentControl(enabled: boolean): Promise<Result<AgentStatus>>
+  /** 중지한 AI 조작을 다시 허용한다. */
+  resumeAgent(): Promise<Result<AgentStatus>>
+  /** Claude Code에 등록하는 명령을 클립보드에 쓴다. */
+  copyAgentCommand(): Promise<Result<null>>
   getDownloads(): Promise<readonly DownloadEntry[]>
   onDownloads(callback: (list: readonly DownloadEntry[]) => void): () => void
   cancelDownload(id: string): Promise<void>
   openDownload(id: string): Promise<Result<null>>
   showDownload(id: string): Promise<Result<null>>
+  /** 다 받은 사진의 작은 그림(data URL). 만들 수 없으면 null이다. */
+  getDownloadThumbnail(id: string): Promise<string | null>
   clearDownloads(): Promise<void>
   getNotifications(): Promise<readonly NotificationEntry[]>
   onNotifications(callback: (list: readonly NotificationEntry[]) => void): () => void
@@ -265,6 +274,13 @@ export interface AutoStartStatus {
   /** 설치한 앱에서만 true다. */
   readonly supported: boolean
   readonly enabled: boolean
+}
+
+export interface AgentStatus {
+  readonly enabled: boolean
+  readonly stopped: boolean
+  /** 창을 연 AI 연결의 수. */
+  readonly connections: number
 }
 
 export type DownloadStatus = 'progressing' | 'done' | 'cancelled' | 'failed'
@@ -346,10 +362,15 @@ export const SHELL_CHANNEL = {
   importSites: 'shell:import-sites',
   getAutoStart: 'shell:get-auto-start',
   setAutoStart: 'shell:set-auto-start',
+  getAgentStatus: 'shell:get-agent-status',
+  setAgentControl: 'shell:set-agent-control',
+  resumeAgent: 'shell:resume-agent',
+  copyAgentCommand: 'shell:copy-agent-command',
   getDownloads: 'shell:get-downloads',
   cancelDownload: 'shell:cancel-download',
   openDownload: 'shell:open-download',
   showDownload: 'shell:show-download',
+  getDownloadThumbnail: 'shell:get-download-thumbnail',
   clearDownloads: 'shell:clear-downloads',
   getNotifications: 'shell:get-notifications',
   clearNotifications: 'shell:clear-notifications',

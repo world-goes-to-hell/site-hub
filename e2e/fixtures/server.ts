@@ -42,7 +42,8 @@ async function respond(request: IncomingMessage, response: ServerResponse): Prom
   }
   if (name.startsWith('download-')) {
     const headers = { 'Content-Disposition': `attachment; filename="${name.slice('download-'.length)}"` }
-    response.writeHead(200, { 'Content-Type': 'application/octet-stream', ...headers }).end('hello')
+    response.writeHead(200, { 'Content-Type': 'application/octet-stream', ...headers })
+    response.end(name.endsWith('.png') ? ICON : 'hello')
     return
   }
   const popup = popupPage(name, request, body)

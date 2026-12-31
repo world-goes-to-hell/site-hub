@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { UpdateStatus } from '../../../shared/ipc-shell'
 import type { Site } from '../../../shared/types'
 import { updateButton } from '../update-model'
+import { AgentSetting } from './AgentSetting'
 import { AlertSetting } from './AlertSetting'
 import { AutoStartSetting } from './AutoStartSetting'
 import { siteFullName } from './labels'
@@ -120,6 +121,7 @@ export function SettingsDialog({ sites, chatSiteId, onImport, onClose }: Setting
       <AlertSetting />
       <SiteListSetting />
       <AutoStartSetting />
+      <AgentSetting />
       <section className="setting">
         <h3>북마크</h3>
         <p>

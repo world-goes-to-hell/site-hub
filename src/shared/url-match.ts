@@ -130,6 +130,17 @@ export function canAutofill(url: string, currentSiteId: string, sites: readonly 
   })
 }
 
+/**
+ * 이 주소가 어느 항목의 것인지 적힌 대로 읽은 답과 서버식으로 읽은 답을 차례로 준다.
+ * 탭의 사이트로 대신하지 않으므로, 등록하지 않은 주소는 null이다. 웹 주소가 아니면 빈 목록이다.
+ */
+export function ownersOf(url: string, sites: readonly Site[]): readonly (Site | null)[] {
+  const parsed = parseWebUrl(url)
+  if (!parsed) return []
+  const reached = sites.map((site) => followUpgrade(site, parsed))
+  return READINGS.map((read) => bestMatch(parsed, reached, undefined, read))
+}
+
 /** 어느 한 읽기로라도 운영 사이트의 구분 경로 안인지 본다. 더 긴 경로의 항목은 따지지 않는다. */
 function isInsideProd(url: URL, sites: readonly Site[]): boolean {
   const prods = sites.filter((site) => site.env === 'prod')

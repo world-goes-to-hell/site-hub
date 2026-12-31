@@ -83,6 +83,7 @@ function ring(): void {
 
 function show(state: ToastState): void {
   seconds = state.seconds
+  document.body.dataset['position'] = state.position
   shown = state.cards.map((card) => {
     const before = shown.find((each) => each.card.id === card.id)
     if (before?.card.stamp === card.stamp) return before

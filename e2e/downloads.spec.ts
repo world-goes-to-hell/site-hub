@@ -60,3 +60,17 @@ test('받은 파일을 목록에 보이고, 실행 파일은 여기에서 열지
   await expect(list.getByRole('listitem')).toHaveCount(0)
   await expect(list.getByText('받은 파일이 없습니다.')).toBeVisible()
 })
+
+test('사진은 미리보기로, 그 밖의 파일과 깨진 사진은 확장자 아이콘으로 보인다', async () => {
+  for (const name of ['photo.png', 'broken.jpg', 'report.pdf']) {
+    await download(name)
+    await expect.poll(() => readFile(join(userData, name)).then((file) => file.length, () => 0)).toBeGreaterThan(0)
+  }
+  await shell.getByRole('button', { name: '내려받기', exact: true }).click()
+  const row = (name: string): ReturnType<Page['locator']> =>
+    shell.getByRole('dialog', { name: '내려받기' }).getByRole('listitem').filter({ hasText: name })
+  await expect(row('photo.png').locator('img')).toHaveAttribute('src', /^data:image\/png;base64,/)
+  await expect(row('broken.jpg').locator('.file-icon')).toHaveText('JPG')
+  await expect(row('report.pdf').locator('.file-icon')).toHaveText('PDF')
+  await expect(shell.getByRole('dialog').locator('img')).toHaveCount(1)
+})

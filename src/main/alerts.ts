@@ -86,6 +86,8 @@ export interface Alerts<Contents> {
   tell(title: string, body: string): void
   /** 누르면 true, 닫으면 false다. 답할 때까지 남고, 새로 물으면 앞의 물음은 닫은 것으로 본다. */
   ask(title: string, body: string): Promise<boolean>
+  /** 바뀐 설정을 떠 있는 알림에 적용한다. */
+  refresh(): void
   opened(id: unknown): void
   closed(id: unknown, stamp: unknown): void
 }
@@ -103,10 +105,14 @@ export function createAlerts<Contents>(deps: AlertsDeps<Contents>): Alerts<Conte
   let seen: readonly string[] = []
   let stamp = 0
 
+  const show = (sound: boolean): void => {
+    const { seconds, position } = deps.settings()
+    deps.show({ cards: entries.map(({ card }) => card), seconds, position, sound })
+  }
   const update = (next: readonly Entry<Contents>[], sound = false): void => {
     if (next === entries) return
     entries = next
-    deps.show({ cards: next.map(({ card }) => card), seconds: deps.settings().seconds, sound })
+    show(sound)
   }
   const without = (id: string): readonly Entry<Contents>[] =>
     entries.some(({ card }) => card.id === id)
@@ -161,6 +167,9 @@ export function createAlerts<Contents>(deps: AlertsDeps<Contents>): Alerts<Conte
       return new Promise((answer) => {
         add({ id: ASK_ID, title, sender: null, body, icon: null, sticky: true }, null, answer)
       })
+    },
+    refresh() {
+      if (entries.length > 0) show(false)
     },
     opened(id) {
       const entry = entries.find(({ card }) => card.id === id)

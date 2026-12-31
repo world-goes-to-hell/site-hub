@@ -1,4 +1,4 @@
-import { basename, extname } from 'node:path'
+import { basename, extname, normalize } from 'node:path'
 import type { DownloadEntry, DownloadStatus } from '../shared/ipc-shell'
 import type { Result } from '../shared/types'
 import { fail } from './store/list-file'
@@ -22,6 +22,8 @@ export interface DownloadsDeps {
   /** 연결된 프로그램으로 연다. 실패하면 이유를 돌려준다. */
   openPath(path: string): Promise<string>
   showInFolder(path: string): void
+  /** 사진 파일의 작은 그림(data URL). */
+  createThumbnail(path: string): Promise<string | null>
 }
 
 export interface Downloads {
@@ -31,6 +33,8 @@ export interface Downloads {
   cancel(id: string): void
   open(id: string): Promise<Result<null>>
   reveal(id: string): Result<null>
+  /** 다 받은 사진만 만든다. 파일이 없거나 깨졌으면 null이다. */
+  thumbnail(id: string): Promise<string | null>
   /** 끝난 항목을 목록에서 지운다. 파일은 그대로다. */
   clear(): void
 }
@@ -53,6 +57,8 @@ const OPENABLE: ReadonlySet<string> = new Set(
     '.avi .mkv .doc .docx .xls .xlsx .ppt .pptx .hwp .hwpx .odt .ods .odp .zip .7z'
   ).split(' ')
 )
+
+const IMAGES: ReadonlySet<string> = new Set(['.png', '.jpg', '.jpeg', '.gif', '.bmp', '.webp'])
 
 const STATUS: Record<ItemState, DownloadStatus> = {
   progressing: 'progressing',
@@ -129,6 +135,14 @@ class DownloadList implements Downloads {
     if (!found?.path) return fail(NOT_FOUND)
     this.deps.showInFolder(found.path)
     return DONE
+  }
+
+  async thumbnail(id: string): Promise<string | null> {
+    const found = this.find(id)
+    if (found?.entry.status !== 'done') return null
+    if (!IMAGES.has(extname(found.path).toLowerCase())) return null
+    // Windows는 경로에 '/'가 섞이면 미리보기를 만들지 못한다.
+    return this.deps.createThumbnail(normalize(found.path)).catch(() => null)
   }
 
   clear(): void {

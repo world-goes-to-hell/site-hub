@@ -16,6 +16,7 @@
   },
   "include": [
     "src/main/**/*",
+    "src/agent-bridge/**/*",
     "src/shared/**/*"
   ]
 }

@@ -112,4 +112,32 @@ describe('createPageLog', () => {
     contents.emit('destroyed')
     expect(log.problems(contents)).toEqual({ errors: [], requests: [] })
   })
+
+  test('어느 화면에서 난 오류인지 함께 알린다', () => {
+    const { target, send } = fakeSession()
+    const from: (string | null)[] = []
+    log.follow(contents, (_kind, _text, source) => from.push(source))
+    log.watchRequests(target)
+    const inner = { url: 'https://in.co.kr/a' }
+    contents.emit('console-message', { level: 'error', message: 'x', sourceId: '', lineNumber: 1, frame: inner })
+    send('onCompleted', { ...request, statusCode: 500, frame: inner })
+    send('onCompleted', { ...request, statusCode: 500, resourceType: 'subFrame', url: 'https://sub.co.kr/', frame: inner })
+    send('onCompleted', { ...request, statusCode: 500 })
+    // 콘솔 이벤트의 frame은 안쪽 iframe에서 난 오류에도 바깥 화면을 가리킨다.
+    expect(from).toEqual([null, 'https://in.co.kr/a', 'https://sub.co.kr/', null])
+  })
+
+  test('따라가는 동안 새로 생긴 오류를 알려 준다', () => {
+    const { target, send } = fakeSession()
+    const heard: string[] = []
+    const stop = log.follow(contents, (kind, text) => heard.push(`${kind} ${text}`))
+    log.watchRequests(target)
+    say('error', 'x')
+    send('onCompleted', { ...request, statusCode: 500 })
+    send('onCompleted', { ...request, statusCode: 500, webContentsId: 9 })
+    contents.emit('did-navigate', {}, 'https://ex.co.kr/', 200)
+    stop()
+    say('error', 'y')
+    expect(heard).toEqual(['errors x (app.js:12)', 'requests 500 POST https://ex.co.kr/api'])
+  })
 })

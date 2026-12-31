@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="ko">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; style-src 'self' 'unsafe-inline'"
+    />
+    <title>AI 조작</title>
+  </head>
+  <body>
+    <header>
+      <p role="status"><strong id="state"></strong><span id="site"></span><span id="env"></span></p>
+      <div id="blocked" hidden>
+        <span id="address"></span>
+        <button type="button" id="allow">이 주소 허용</button>
+      </div>
+      <button type="button" id="toggle"></button>
+    </header>
+    <script type="module" src="./src/agent/main.ts"></script>
+  </body>
+</html>

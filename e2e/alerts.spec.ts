@@ -82,6 +82,31 @@ test('새 메시지를 알림 창에 띄우고, 누르면 채팅을 열어 그 �
   await expect.poll(() => isVisible('toast.html')).toBe(false)
 })
 
+test('설정에서 위치를 고르면 떠 있는 알림도 그 자리로 옮긴다', async () => {
+  await start()
+  /** 작업 영역의 왼쪽, 위, 오른쪽, 아래 끝까지 남은 거리. */
+  const gaps = (): Promise<number[]> =>
+    app.evaluate(({ BrowserWindow, screen }) => {
+      const found = BrowserWindow.getAllWindows().find((each) => each.webContents.getURL().includes('toast.html'))
+      if (!found) return []
+      const { x, y, width, height } = found.getBounds()
+      const { workArea: area } = screen.getPrimaryDisplay()
+      return [x - area.x, y - area.y, area.x + area.width - x - width, area.y + area.height - y - height]
+    })
+  await notify({})
+  const page = await toast()
+  await expect.poll(async () => (await gaps()).slice(2)).toEqual([0, 0])
+  await shell.getByRole('button', { name: '설정', exact: true }).click()
+  const position = shell.getByRole('dialog', { name: '설정' }).getByLabel('알림이 뜨는 위치')
+  await position.selectOption('왼쪽 위')
+  await expect.poll(async () => (await gaps()).slice(0, 2)).toEqual([0, 0])
+  await position.selectOption('가운데 아래')
+  await expect.poll(async () => { const [left = 0, , right = 9, bottom] = await gaps(); return [Math.abs(left - right) <= 1, bottom] }).toEqual([true, 0])
+  await page.getByRole('button', { name: '알림 닫기' }).click()
+  await expect.poll(() => isVisible('toast.html')).toBe(false)
+  expect(await shell.evaluate(async () => (await window.hub.getAlerts()).position)).toBe('bottom-center')
+})
+
 test('정한 시간이 지나면 사라지고, 읽은 방의 알림은 바로 내린다', async () => {
   await start({ seconds: 4 })
   await notify({})

@@ -27,6 +27,23 @@ button {
   font: inherit;
 }
 
+/* 화면 끝 쪽에서 나타나고 그쪽으로 사라진다. */
+body {
+  --edge: 48px 0;
+}
+
+body[data-position$='left'] {
+  --edge: -48px 0;
+}
+
+body[data-position='top-center'] {
+  --edge: 0 -24px;
+}
+
+body[data-position='bottom-center'] {
+  --edge: 0 24px;
+}
+
 #cards {
   display: flex;
   flex-direction: column;
@@ -58,16 +75,16 @@ li:hover {
 
 li.leaving {
   opacity: 0;
-  transform: translateX(24px);
+  translate: var(--edge);
   transition:
     opacity 140ms,
-    transform 140ms ease-in;
+    translate 140ms ease-in;
 }
 
 @keyframes arrive {
   from {
     opacity: 0;
-    transform: translateX(48px);
+    translate: var(--edge);
   }
 }
 

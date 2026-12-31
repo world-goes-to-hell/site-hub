@@ -12,7 +12,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 10px 0;
+  padding: 12px 0;
 }
 
 .download + .download {
@@ -23,19 +23,106 @@
   display: flex;
   flex: 1;
   flex-direction: column;
+  gap: 2px;
   min-width: 0;
+  margin-left: 4px;
 }
 
 .download-name {
+  display: -webkit-box;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .download-status,
 .download-empty {
   color: var(--muted);
   font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 사진 미리보기와 확장자 아이콘. 같은 자리를 쓴다. */
+.file-thumb,
+.file-icon {
+  flex: none;
+  width: 40px;
+  height: 40px;
+}
+
+.file-thumb {
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--well);
+  object-fit: cover;
+}
+
+.file-icon {
+  --file: light-dark(#46536a, #b7c2d2);
+  position: relative;
+}
+
+.file-icon svg {
+  display: block;
+}
+
+.file-page {
+  fill: color-mix(in srgb, var(--file) 14%, var(--surface));
+}
+
+.file-page,
+.file-fold {
+  stroke: color-mix(in srgb, var(--file) 45%, var(--surface));
+  stroke-linejoin: round;
+}
+
+.file-fold {
+  fill: none;
+}
+
+.file-icon span {
+  position: absolute;
+  inset: auto 0 6px;
+  color: var(--file);
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 14px;
+  text-align: center;
+}
+
+/* HWPX처럼 긴 확장자도 종이 안에 들어가게 한다. */
+.file-icon span[data-long] {
+  font-size: 8px;
+  letter-spacing: -0.02em;
+}
+
+.file-image {
+  --file: light-dark(#0f6673, #7fd0dc);
+}
+
+.file-pdf {
+  --file: light-dark(#a3211a, #ffa79f);
+}
+
+.file-document {
+  --file: light-dark(#1f5fbf, #8bb8f8);
+}
+
+.file-sheet {
+  --file: light-dark(#17653a, #86d6a6);
+}
+
+.file-slide {
+  --file: light-dark(#9a4410, #f5b585);
+}
+
+.file-archive {
+  --file: light-dark(#755400, #e5c46a);
+}
+
+.file-media {
+  --file: light-dark(#6b3fa0, #cdb0f2);
 }
 
 .download progress {

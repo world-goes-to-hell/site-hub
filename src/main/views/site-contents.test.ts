@@ -1,6 +1,7 @@
 import type { WebContents } from 'electron'
 import { describe, expect, test, vi } from 'vitest'
-import { rememberWebUrl, webUrlOf } from './site-contents'
+import { EventEmitter } from 'node:events'
+import { rememberWebUrl, sitePreferences, watchContents, webUrlOf } from './site-contents'
 
 vi.mock('electron', () => ({ BrowserWindow: {}, dialog: {} }))
 
@@ -22,5 +23,28 @@ describe('webUrlOf', () => {
     } as unknown as WebContents
     rememberWebUrl(contents, URL_A)
     expect(webUrlOf(contents)).toBe(URL_A)
+  })
+})
+
+describe('sitePreferences', () => {
+  test('AI 화면은 메모리에만 있는 자기 공간을 쓴다', () => {
+    expect(sitePreferences('a', 'agent-1-a-none').partition).toBe('agent-1-a-none')
+    expect(sitePreferences('a', 'tab-id').partition).toBe('persist:site-a')
+  })
+})
+
+describe('watchContents', () => {
+  test('나갈지 묻지 않기로 한 화면은 정해 둔 답을 쓴다', () => {
+    const contents = new EventEmitter()
+    const askLeave = vi.fn(() => false)
+    const watcher = { askLeave } as unknown as Parameters<typeof watchContents>[1]
+    watchContents(contents as unknown as WebContents, watcher)
+    const preventDefault = vi.fn()
+    contents.emit('will-prevent-unload', { preventDefault })
+    expect(askLeave).toHaveBeenCalled()
+    expect(preventDefault).not.toHaveBeenCalled()
+    askLeave.mockReturnValue(true)
+    contents.emit('will-prevent-unload', { preventDefault })
+    expect(preventDefault).toHaveBeenCalledTimes(1)
   })
 })

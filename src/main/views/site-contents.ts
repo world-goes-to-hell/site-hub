@@ -9,6 +9,9 @@ import { isAccountSpace } from './tab-profile'
 /** 이동하다가 다른 이동으로 바뀐 경우. 오류가 아니다. */
 const ERR_ABORTED = -3
 
+/** AI 화면의 로그인 공간. 메모리에만 있고 창을 닫으면 지운다. */
+const AGENT_PREFIX = 'agent-'
+
 export function partitionFor(siteId: string): string {
   return `persist:site-${siteId}`
 }
@@ -47,14 +50,15 @@ export function webUrlOf(contents: WebContents): string {
 
 /**
  * 탭과 그 탭이 띄운 팝업이 함께 쓴다. 임시 탭에는 window.siteHub만 주지 않는다.
- * spaceId는 임시 탭과 다른 계정으로 연 탭의 로그인 공간이다. 등록한 사이트의 보통 탭은
+ * spaceId는 임시 탭, 다른 계정으로 연 탭, AI 화면의 로그인 공간이다. 등록한 사이트의 보통 탭은
  * 사이트마다 하나를 쓴다.
  */
 export function sitePreferences(siteId: string | null, spaceId: string): WebPreferences {
+  const isOwnSpace = isAccountSpace(spaceId) || spaceId.startsWith(AGENT_PREFIX)
   const scope =
     siteId === null
       ? { partition: `temp-${spaceId}`, additionalArguments: [TEMP_TAB_ARG] }
-      : { partition: isAccountSpace(spaceId) ? spaceId : partitionFor(siteId) }
+      : { partition: isOwnSpace ? spaceId : partitionFor(siteId) }
   return {
     ...scope,
     preload: join(__dirname, '../preload/site.js'),
@@ -92,6 +96,8 @@ export interface ContentsWatcher {
   onCrashed(message: string): void
   /** 나갈지 묻는 창을 띄우기 직전. */
   onAskLeave?(): void
+  /** 있으면 묻는 창을 띄우지 않고 이 답을 쓴다. true면 나간다. */
+  askLeave?(): boolean
 }
 
 /** 화면을 새 창에서 탭으로 옮기면 알림을 받을 곳이 바뀐다. 처리를 다시 걸지 않고 받을 곳만 바꾼다. */
@@ -113,7 +119,10 @@ export function switchableWatcher(first: ContentsWatcher): {
     onStarted: () => current.onStarted?.(),
     onFailed: (failure) => current.onFailed?.(failure),
     onCrashed: (message) => current.onCrashed(message),
-    onAskLeave: () => current.onAskLeave?.()
+    onAskLeave: () => current.onAskLeave?.(),
+    get askLeave() {
+      return current.askLeave
+    }
   }
   return {
     watcher,
@@ -159,6 +168,7 @@ export function watchContents(contents: WebContents, watcher: ContentsWatcher): 
   // 처리하지 않으면 Electron이 아무 표시 없이 이동을 취소한다. preventDefault가 '나가기'다.
   contents.on('will-prevent-unload', (event) => {
     watcher.onAskLeave?.()
-    if (confirmLeave(watcher.window)) event.preventDefault()
+    const { askLeave } = watcher
+    if (askLeave ? askLeave() : confirmLeave(watcher.window)) event.preventDefault()
   })
 }

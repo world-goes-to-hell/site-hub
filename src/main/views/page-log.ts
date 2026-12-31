@@ -12,7 +12,16 @@ export interface PageLog {
   /** 로그인 공간의 실패한 요청을 모은다. watch한 화면의 것만 남긴다. */
   watchRequests(target: Session): void
   problems(contents: WebContents): PageProblems
+  /** 새로 생긴 오류를 바로 알려 준다. 돌려받은 함수를 부르면 그만둔다. */
+  follow(contents: WebContents, listener: ProblemListener): () => void
 }
+
+/** source는 요청을 보낸 frame의 주소다. 알 수 없거나 콘솔 오류이면 null이다. */
+export type ProblemListener = (
+  kind: keyof PageProblems,
+  text: string,
+  source: string | null
+) => void
 
 export const LOG_LIMIT = 20
 /** 가리기 전에 짧게 자르면 잘린 비밀값이 남는다. 여기서는 메모리만 아낀다. */
@@ -27,6 +36,16 @@ interface RequestDetails {
   readonly method: string
   readonly url: string
   readonly resourceType: string
+  readonly frame?: { readonly url: string } | null
+}
+
+/** 이미 사라진 frame의 주소는 읽을 수 없다. */
+function urlOf(frame: RequestDetails['frame']): string | null {
+  try {
+    return frame?.url || null
+  } catch {
+    return null
+  }
 }
 
 /** 'https://…/js/app.js?v=3'은 'app.js'다. */
@@ -39,22 +58,32 @@ export function createPageLog(): PageLog {
   /** 화면의 id마다 모은 것. 메모리에만 둔다. */
   let pages: ReadonlyMap<number, PageProblems> = new Map()
   const sessions = new WeakSet<Session>()
+  let followers: ReadonlyMap<ProblemListener, number> = new Map()
 
-  const add = (id: number, kind: keyof PageProblems, text: string): void => {
+  const add = (
+    id: number,
+    kind: keyof PageProblems,
+    text: string,
+    source: string | null
+  ): void => {
     const page = pages.get(id)
     if (!page) return
     const items = [...page[kind], text].slice(-LOG_LIMIT)
     pages = new Map([...pages, [id, { ...page, [kind]: items }]])
+    followers.forEach((followed, listener) => followed === id && listener(kind, text, source))
   }
 
   /** 문서의 응답은 두 곳에서 오므로 같은 것은 한 번만 적는다. */
   const addDocument = (id: number, status: number, url: string): void => {
     const text = `${status} 화면 ${shortened(url)}`
-    if (!pages.get(id)?.requests.includes(text)) add(id, 'requests', text)
+    if (!pages.get(id)?.requests.includes(text)) add(id, 'requests', text, url)
   }
-  const addRequest = ({ webContentsId, method, url, resourceType }: RequestDetails, why: string) => {
+  const addRequest = (details: RequestDetails, why: string): void => {
+    const { webContentsId, method, url, resourceType, frame } = details
     if (webContentsId === undefined || IGNORED_TYPES.has(resourceType)) return
-    add(webContentsId, 'requests', `${why} ${method} ${shortened(url)}`)
+    // 화면을 여는 요청은 새로 열릴 화면의 것이다.
+    const source = resourceType.endsWith('Frame') ? url : urlOf(frame)
+    add(webContentsId, 'requests', `${why} ${method} ${shortened(url)}`, source)
   }
 
   return {
@@ -64,7 +93,7 @@ export function createPageLog(): PageLog {
       contents.on('console-message', ({ level, message, sourceId, lineNumber }) => {
         if (level !== 'error') return
         const where = sourceId ? ` (${fileName(sourceId)}:${lineNumber})` : ''
-        add(id, 'errors', `${shortened(message)}${where}`)
+        add(id, 'errors', `${shortened(message)}${where}`, null)
       })
       // 새 문서가 자리 잡은 뒤에 비운다. 내려받기로 끝나는 이동에는 오지 않는다.
       // 오류 화면으로 열린 문서의 응답은 비운 뒤에 적는다. 요청의 끝은 이보다 먼저 올 수 있다.
@@ -90,6 +119,12 @@ export function createPageLog(): PageLog {
         if (details.error !== 'net::ERR_ABORTED') addRequest(details, details.error)
       })
     },
-    problems: (contents) => pages.get(contents.id) ?? NONE
+    problems: (contents) => pages.get(contents.id) ?? NONE,
+    follow({ id }, listener) {
+      followers = new Map([...followers, [listener, id]])
+      return () => {
+        followers = new Map([...followers].filter(([other]) => other !== listener))
+      }
+    }
   }
 }

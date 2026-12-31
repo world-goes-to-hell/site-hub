@@ -3,6 +3,7 @@ import { counterpartDestination, isApproved } from '../shared/counterpart'
 import { parseAlerts, type AlertSettings } from '../shared/alerts'
 import {
   SHELL_CHANNEL,
+  type AgentStatus,
   type ContentBounds,
   type FindStep,
   type NavigateAction,
@@ -13,6 +14,7 @@ import { resolveAddressInput, webSearchUrl } from '../shared/site-rules'
 import type { SplitTarget } from '../shared/split-view'
 import { isTheme, type Theme } from '../shared/theme'
 import type { ImportTarget, Result, Site, SiteInput } from '../shared/types'
+import type { AgentControl } from './agent/agent-control'
 import type { AccountService } from './account-service'
 import type { AppStateHolder } from './app-state'
 import type { AutoStart } from './auto-start'
@@ -49,6 +51,10 @@ export interface ShellIpcDeps {
   readonly bookmarks: BookmarkImporter
   readonly siteList: SiteListTransfer
   readonly autoStart: AutoStart
+  readonly agent: AgentControl & {
+    resume(): Result<AgentStatus>
+    copyCommand(): Promise<Result<null>>
+  }
   readonly downloads: Downloads
   readonly notifications: NotificationLog
   readonly updater: Updater
@@ -240,8 +246,12 @@ function bookmarkHandlers({ bookmarks, siteList }: ShellIpcDeps): Record<string,
 }
 
 /** 상태는 설정 창 안에 보이므로 앱 화면의 알림은 그대로 둔다. */
-function updateHandlers({ updater, autoStart }: ShellIpcDeps): Record<string, Handler> {
+function updateHandlers({ updater, autoStart, agent }: ShellIpcDeps): Record<string, Handler> {
   return {
+    [SHELL_CHANNEL.getAgentStatus]: () => agent.status(),
+    [SHELL_CHANNEL.setAgentControl]: (enabled) => agent.set(flag(enabled, 'enabled')),
+    [SHELL_CHANNEL.resumeAgent]: () => agent.resume(),
+    [SHELL_CHANNEL.copyAgentCommand]: () => agent.copyCommand(),
     [SHELL_CHANNEL.getAutoStart]: () => autoStart.status(),
     [SHELL_CHANNEL.setAutoStart]: (enabled) => autoStart.set(flag(enabled, 'enabled')),
     [SHELL_CHANNEL.getUpdateStatus]: () => updater.status(),
@@ -319,6 +329,7 @@ function downloadHandlers({ downloads }: ShellIpcDeps): Record<string, Handler> 
     [SHELL_CHANNEL.cancelDownload]: (id) => downloads.cancel(text(id, 'downloadId')),
     [SHELL_CHANNEL.openDownload]: (id) => downloads.open(text(id, 'downloadId')),
     [SHELL_CHANNEL.showDownload]: (id) => downloads.reveal(text(id, 'downloadId')),
+    [SHELL_CHANNEL.getDownloadThumbnail]: (id) => downloads.thumbnail(text(id, 'downloadId')),
     [SHELL_CHANNEL.clearDownloads]: () => downloads.clear()
   }
 }

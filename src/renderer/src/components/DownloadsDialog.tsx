@@ -2,6 +2,8 @@ import { useState } from 'react'
 import type { DownloadEntry } from '../../../shared/ipc-shell'
 import type { Result } from '../../../shared/types'
 import { useDownloads } from '../downloads-hook'
+import { FileIcon } from './FileIcon'
+import { Icon } from './icons'
 import { ModalDialog } from './ModalDialog'
 
 function size(bytes: number): string {
@@ -27,6 +29,7 @@ function Row({ entry, report }: RowProps) {
   const { id, name, status, received, total, canOpen } = entry
   return (
     <li className="download">
+      <FileIcon entry={entry} />
       <div className="download-text">
         <span className="download-name" title={name}>
           {name}
@@ -47,8 +50,14 @@ function Row({ entry, report }: RowProps) {
         </button>
       )}
       {status === 'done' && (
-        <button type="button" className="secondary" onClick={() => report(window.hub.showDownload(id))}>
-          폴더에서 보기
+        <button
+          type="button"
+          className="icon-button"
+          title="폴더에서 보기"
+          aria-label="폴더에서 보기"
+          onClick={() => report(window.hub.showDownload(id))}
+        >
+          <Icon name="folder" />
         </button>
       )}
     </li>

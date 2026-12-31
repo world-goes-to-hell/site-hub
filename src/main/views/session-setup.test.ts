@@ -224,6 +224,15 @@ describe('인증서 오류', () => {
     expect(closeAllConnections).not.toHaveBeenCalled()
   })
 
+  test('묻지 않기로 하면 이미 승인한 인증서만 받는다', async () => {
+    const quiet = (): Promise<boolean> => guard.trustCertificate(bad, 'd', CONTENTS, false)
+    expect(await quiet()).toBe(false)
+    expect(confirmCertificate).not.toHaveBeenCalled()
+    confirmCertificate.mockResolvedValueOnce(true)
+    expect(await ask()).toBe(true)
+    expect(await quiet()).toBe(true)
+  })
+
   test('운영과 origin이 같으면 묻지 않고 차단한다', async () => {
     sites = asProd()
     expect(await ask()).toBe(false)

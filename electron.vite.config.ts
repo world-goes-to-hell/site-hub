@@ -14,7 +14,17 @@ function allowDevPreamble(): Plugin {
 }
 
 export default defineConfig({
-  main: {},
+  main: {
+    build: {
+      rolldownOptions: {
+        input: {
+          index: resolve(__dirname, 'src/main/index.ts'),
+          // Claude Code가 앱의 실행 파일로 따로 실행하는 MCP 서버.
+          'agent-bridge': resolve(__dirname, 'src/agent-bridge/index.ts')
+        }
+      }
+    }
+  },
   preload: {
     build: {
       rolldownOptions: {
@@ -23,6 +33,7 @@ export default defineConfig({
           shell: resolve(__dirname, 'src/preload/shell.ts'),
           chat: resolve(__dirname, 'src/preload/chat.ts'),
           toast: resolve(__dirname, 'src/preload/toast.ts'),
+          agent: resolve(__dirname, 'src/preload/agent.ts'),
           site: resolve(__dirname, 'src/preload/site/index.ts')
         }
       }
@@ -35,7 +46,8 @@ export default defineConfig({
         input: {
           index: resolve(__dirname, 'src/renderer/index.html'),
           chat: resolve(__dirname, 'src/renderer/chat.html'),
-          toast: resolve(__dirname, 'src/renderer/toast.html')
+          toast: resolve(__dirname, 'src/renderer/toast.html'),
+          agent: resolve(__dirname, 'src/renderer/agent.html')
         }
       }
     }
